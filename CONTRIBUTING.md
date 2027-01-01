@@ -33,6 +33,14 @@ test because it has no Bukkit dependencies:
 * `litebans.punishment.ServerScopeParser` — server scopes (`global`, `local`, `server:<name>`)
 * `litebans.database.SqlString` / `SqlWhereBuilder` — SQL building and parameter binding
 * `litebans.database.migration.*` — schema migrations (needs an H2 fixture)
+* `litebans.database.SqlConnectionUrl` — the JDBC URL and TLS property of each driver; the regression
+  here is a MySQL-only property being appended to an H2 path and silently creating a new database
+* `litebans.database.H2DatabaseTest` — an embedded H2 round trip through the real URL builder
+* `litebans.update.Updater` — the download layer, driven by a local `com.sun.net.httpserver`: HTTPS-only
+  policy, timeouts, size cap, checksum before publish, tar entry extraction, traversal safety and
+  "never overwrite an existing file"
+* `litebans.update.LibraryPins` / `BuildInfo` / `GeoIpDownloader` — which pins are reported as
+  outdated, the shape of the build metadata, and the name a downloaded jar is stored under
 
 Tests live in `src/test/java` and run on the JUnit 5 platform. If a change touches persistence, add
 an integration test against H2 rather than relying on a manual run against a production database.
@@ -41,6 +49,10 @@ an integration test against H2 rather than relying on a manual run against a pro
 
 * Target **Java 8** language level (`options.release = 8`). No `var`, records, `List.of`, text blocks
   or Java 9+ APIs in `src/main/java`.
+* Do not bump a runtime library pin without running
+  `python3 .github/scripts/verify_libraries.py --urls <url>`: CI rejects a pinned jar whose classes are
+  newer than Java 8 (multi-release `META-INF/versions/**` and `module-info.class` are ignored, because
+  a Java 8 JVM never reads them). See `SECURITY.md` for the full procedure.
 * Keep the public API (`litebans.api.*`) source- and behaviour-compatible: other plugins compile
   against it.
 * **Do not add decompiler artifacts.** CI counts `$VF` and `cast-fix` markers and fails if either
