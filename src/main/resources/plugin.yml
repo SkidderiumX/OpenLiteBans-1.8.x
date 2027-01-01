@@ -1,8 +1,11 @@
 name: LiteBans
-version: 2.19.0
+version: '${version}'
 description: Lightweight banning plugin with full UUID support.
 main: litebans.BukkitPlugin
 loadbefore: [Essentials]
+# Optional integrations. Declaring them here guarantees they are enabled before LiteBans, which
+# is required for the Vault permission bridge and the ProtocolLib packet listeners to resolve.
+softdepend: [Vault, ProtocolLib, LuckPerms, AuthMe, ServerListPlus]
 # https://gitlab.com/ruany/LiteBans/-/wikis/Permissions
 permissions:
   litebans.ban:
@@ -94,6 +97,12 @@ permissions:
     default: op
   litebans.warnings:
     description: Allows a player to use /warnings.
+    default: op
+  litebans.warnlist:
+    description: Allows a player to use /warnlist.
+    default: op
+  litebans.checkwarn:
+    description: Allows a player to use /checkwarn.
     default: op
   litebans.warnings.self:
     description: Allows a player to use /warnings to see their own warnings (with no arguments).
@@ -187,7 +196,7 @@ commands:
     permission: litebans.ipban
   ipmute:
     description: Mutes an IP address.
-    usage: /ipban <player> [-s] [duration] [reason]
+    usage: /ipmute <player> [-s] [duration] [reason]
     aliases: [lipmute, muteip, tempipmute, tempmuteip, iptempmute]
     permission: litebans.ipmute
   unban:
@@ -253,7 +262,7 @@ commands:
   warnings:
     description: Displays active warnings for self or a specific player
     usage: /warnings [player]
-    aliases: [lwarnings, checkwarn, warnlist, listwarn, warninglist, listwarnings]
+    aliases: [lwarnings, listwarn, warninglist, listwarnings]
     permission: litebans.warnings.self
   prunehistory:
     description: Removes inactive punishment history for a player
