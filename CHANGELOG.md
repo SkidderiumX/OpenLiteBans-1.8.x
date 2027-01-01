@@ -87,6 +87,18 @@
   `THIRD-PARTY.md` (vendored components and required attribution), `CONTRIBUTING.md`, and a README
   that documents the build, the runtime downloads, configuration and troubleshooting.
 
+### License
+- Added `LICENSE`: the project is now under the **GNU Affero General Public License v3.0** (verbatim FSF
+  text, version 3.0 only). The notice to carry on copies is in `README.md` ("Provenance and licensing"),
+  `NOTICE` reflects the decision, and `CONTRIBUTING.md` states that contributions come in under the same
+  terms.
+- The jar ships the terms with itself: `LICENSE` and `NOTICE` are packaged as `META-INF/LICENSE` and
+  `META-INF/NOTICE`, and CI fails if either is missing or if the license is not the AGPL text.
+- Two problems the license does not solve are recorded next to it rather than left implicit: the
+  upstream rights for a port of a commercial product, and the GPL-incompatible "Good, not Evil" clause
+  in the vendored json.org parser (`litebans/lib/json/**`), which must be replaced before AGPL
+  distribution is clean.
+
 ### Known issues (not addressed here)
 - H2 is still on the 1.4.x line: H2 2.x rewrites the database file on first open and cannot read a
   1.4.x database without an export/import step, so moving to it is a migration project.
@@ -94,7 +106,8 @@
   coordinate was renamed to `com.mysql:mysql-connector-j`; adopting it is a separate change.
 - No live Spigot server, database or GeoIP lookup was exercised while preparing this release; the
   claims are backed by unit tests, CI checks on the real jars, and reading the upstream sources.
-- No `LICENSE` file yet; see `README.md` (Provenance and licensing), `NOTICE` and `THIRD-PARTY.md`.
+- The AGPL-3.0 license in `LICENSE` cannot fix upstream rights, and the vendored json.org parser is not
+  AGPL-compatible; see `docs/verification-report.md` section E.
 - Large parts of `BanCommand`, `SqlStorage` and `SyncManager` remain decompiler output with
   `$VF`/`cast-fix` markers and 10+ levels of nesting; CI only prevents that from getting worse.
 - Module discovery still scans the plugin jar and instantiates modules reflectively

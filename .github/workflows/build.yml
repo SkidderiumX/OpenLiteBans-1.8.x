@@ -122,6 +122,16 @@ jobs:
             echo "::error title=jar contents::downloaded-at-runtime artefacts are bundled in the jar: $(echo "$bundled" | tr '\n' '|' | tr '%' '#')"; exit 1
           fi
 
+          # The AGPL requires the license to reach whoever receives the binary.
+          for entry in META-INF/LICENSE META-INF/NOTICE; do
+            if ! unzip -Z1 "$jar" | grep -qx "$entry"; then
+              echo "::error title=jar contents::$entry is missing from the jar"; exit 1
+            fi
+          done
+          if ! unzip -p "$jar" META-INF/LICENSE | head -1 | grep -q 'GNU AFFERO GENERAL PUBLIC LICENSE'; then
+            echo "::error title=jar contents::META-INF/LICENSE is not the AGPL text"; exit 1
+          fi
+
           if unzip -Z1 "$jar" | grep -qE 'litebans/[^ ]*Test\.class$'; then
             echo "::error title=jar contents::test classes leaked into the plugin jar"; exit 1
           fi

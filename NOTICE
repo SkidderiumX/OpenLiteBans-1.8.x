@@ -1,9 +1,11 @@
 # NOTICE
 
 This file lists third-party components contained in this repository and in the plugin jar, and the
-attribution they require. **It is not a license for this repository.** This project has no `LICENSE`
-file yet: see `README.md` ("Provenance and licensing") and `THIRD-PARTY.md`. Publishing, redistributing
-or accepting outside contributions needs that decision made by the maintainer first.
+attribution they require.
+
+**The license of this project is the GNU Affero General Public License v3.0** — see `LICENSE` and the
+"Provenance and licensing" section of `README.md`. This file is not itself a license; it exists because
+the components below are distributed *inside* this project and keep their own licenses.
 
 ## Status: attribution is incomplete
 
@@ -54,7 +56,15 @@ documentation that mentions the data.
 
 ## This repository's own license
 
-Unresolved, and deliberately not invented here. Upstream LiteBans is a commercial plugin; whether this
-port may be redistributed at all is a question for the maintainer, not something a file listing can
-settle. Until a `LICENSE` exists, treat the repository as "all rights reserved" and do not redistribute
-builds of it.
+**AGPL-3.0** (see `LICENSE`). Two caveats belong next to that statement rather than buried in it:
+
+* The AGPL can only grant rights in code the licensor is entitled to license. Most of this tree is
+  derived from the commercial LiteBans 2.19.0, so the maintainer has to be satisfied that publishing
+  it under the AGPL is permitted; a license file does not create that permission.
+* `src/main/java/litebans/lib/json/**` (json.org) carries the additional clause "The Software shall be
+  used for Good, not Evil". That use restriction is not GPL-compatible, so it conflicts with the AGPL
+  until it is replaced with a permissively licensed JSON parser or clarified by its author.
+
+The vendored Apache-2.0 components (HikariCP, Commons Compress, Kotlin runtime) are compatible with the
+AGPL; Apache-2.0 code may be combined with GPLv3-family code as long as its notices are preserved,
+which is what the table above is for.
