@@ -3,6 +3,7 @@ package litebans.punishment;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import litebans.lib.kotlin.jvm.internal.DefaultConstructorMarker;
+import litebans.lib.kotlin.text.RegexReplace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +42,13 @@ class DurationParserTest {
    @Test
    @DisplayName("fractional durations are supported")
    void parsesFractions() {
-      assertEquals((double)HOUR + MINUTE * 30L, parser.getDouble("1.5h", -1.0), 1.0);
+      double actual = parser.getDouble("1.5h", -1.0);
+      String diagnostics = "1.5h -> " + actual
+         + "; strippedNumber=" + RegexReplace.getString(parser.getRegex2(), "1.5h", "")
+         + "; strippedUnit=" + RegexReplace.getString(parser.getRegex(), "1.5h", "")
+         + "; unitLookup=" + parser.getDurationUnit(RegexReplace.getString(parser.getRegex(), "1.5h", ""))
+         + "; hours=" + DurationUnit.HOURS.getLong(1.5);
+      assertEquals((double)HOUR + MINUTE * 30L, actual, 1.0, diagnostics);
    }
 
    @Test
