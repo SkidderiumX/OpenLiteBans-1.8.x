@@ -45,7 +45,8 @@ an integration test against H2 rather than relying on a manual run against a pro
   against it.
 * **Do not add decompiler artifacts.** CI counts `$VF` and `cast-fix` markers and fails if either
   number grows (`.github/decompiler-baseline.txt`). When you clean some up, lower the baseline in the
-  same commit.
+  same commit. `docs/decompiler-artifacts.md` lists every file that still has markers, so that is the
+  place to start a cleanup.
 * Prefer fixing the pattern over copying it: new code should use plain `try/finally`, typed casts and
   real exceptions rather than `Unreachable.rethrow(...)` wrappers.
 * Never touch the database from the server thread; use `platform.runAsync`/`Queue` and hand results

@@ -34,7 +34,8 @@ Only the Bukkit/Spigot platform is built. `BungeePlugin`, `VelocityPlugin`, `Fab
 not compiled, tested or supported here. Do not assume they work.
 
 Reading order for new contributors: `CONTRIBUTING.md` (build, tests, conventions) →
-`SECURITY.md` (what is downloaded at runtime and why) → `THIRD-PARTY.md` (vendored code).
+`SECURITY.md` (what is downloaded at runtime and why) → `THIRD-PARTY.md` (vendored code) →
+`docs/decompiler-artifacts.md` (which files are still decompiler output).
 
 ---
 
