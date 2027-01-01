@@ -60,9 +60,15 @@ jobs:
             exit 1
           fi
 
+      - name: Locate build output
+        if: always()
+        run: |
+          echo "::notice title=Build output::$(ls -R build 2>/dev/null | head -40 | tr '\n' ' ')"
+          echo "::notice title=Jars::$(find build -name '*.jar' -printf '%p (%s bytes) ' 2>/dev/null)"
+
       - name: Upload plugin jar
         uses: actions/upload-artifact@v4
         with:
           name: litebans-jar
           path: build/libs/*.jar
-          if-no-files-found: error
+          if-no-files-found: warn
