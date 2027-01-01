@@ -5,15 +5,21 @@ import java.util.List;
 import java.util.logging.Logger;
 import litebans.config.Config;
 import litebans.core.LiteBansCore;
-import litebans.lib.kotlin.collections.CollectionsKt;
 import litebans.lib.kotlin.io.FilesKt;
-import litebans.lib.kotlin.jvm.internal.Intrinsics;
 import litebans.lib.kotlin.text.Regex;
 import litebans.lib.kotlin.text.StringsKt;
 import litebans.update.ChecksumMismatchException;
 import litebans.update.Updater;
 
 public final class GeoIpDownloader implements Runnable {
+   /**
+    * Checksum of the geoip2 jar as shipped by previous versions. Administrators that still carry
+    * this value in their config are told to update it instead of having it rewritten silently -
+    * silently overriding a configured integrity check defeats the point of having one.
+    */
+   private static final String LEGACY_GEOIP2_CHECKSUM = "d4f611abd54f725c67ade1983e5637140fac151dbbbe223ce894b7100d2a090c";
+   private static final String CURRENT_GEOIP2_CHECKSUM = "81035e738fc392bcfb00be5d39f50fde56692ba305b21338412da9c0fc98e3fb";
+
    public final LiteBansCore liteBansCore;
    public final File file;
    public final Config config;
@@ -27,54 +33,81 @@ public final class GeoIpDownloader implements Runnable {
    @Override
    public final void run() {
       try {
-         Logger var1 = this.liteBansCore.platform.getLogger();
-         File var2 = this.file;
-         Config var3 = this.config;
-         LiteBansCore var4 = this.liteBansCore;
-         File[] var7 = var2.listFiles();
-         String var8 = "GeoLite2-Country.mmdb";
-         File var11 = new File(var2, var8);
-         if (var7 == null || var7.length < var3.getGeoipDownloadApi().length + 1 || !var11.exists()) {
-            var1.info("Downloading GeoIP API...");
-            String[] var9 = var3.getGeoipDownloadApi();
-            int var10 = 0;
+         Logger log = this.liteBansCore.platform.getLogger();
+         File directory = this.file;
+         Config config = this.config;
+         LiteBansCore core = this.liteBansCore;
+         File[] existing = directory.listFiles();
+         String databaseName = "GeoLite2-Country.mmdb";
+         File database = new File(directory, databaseName);
+         String[] apiUrls = config.getGeoipDownloadApi();
 
-            for (int var12 = var9.length; var10 < var12; var10++) {
-               String var13 = var9[var10];
-               CharSequence var14 = var13;
-               Regex var15 = new Regex(":(?!(//))");
-               byte var16 = 2;
-               List var17 = var15.getList(var14, var16);
-               String var21 = (String)var17.get(0);
-               String var22 = (String)CollectionsKt.getObject(var17, 1);
-               if (Intrinsics.checkObject(var22, "d4f611abd54f725c67ade1983e5637140fac151dbbbe223ce894b7100d2a090c")) {
-                  var22 = "81035e738fc392bcfb00be5d39f50fde56692ba305b21338412da9c0fc98e3fb";
+         if (existing == null || existing.length < apiUrls.length + 1 || !database.exists()) {
+            log.info("Downloading GeoIP API...");
+
+            for (int index = 0; index < apiUrls.length; index++) {
+               String spec = apiUrls[index];
+               if (spec == null || spec.trim().isEmpty()) {
+                  continue;
                }
 
-               String var23 = var2.getAbsolutePath() + File.separator + var21.substring(StringsKt.getInt2(var21, '/', 0, false, 6, null) + 1);
-               Updater.handleStringDefault(LiteBansCore.updater, var23, var21, null, null, 12, null);
-               File var18 = new File(var23);
-               String var19 = LiteBansCore.updater.getString(FilesKt.getByteArray(var18));
-               if (var22 != null && !Intrinsics.checkObject(var19, var22)) {
-                  var18.delete();
-                  throw new ChecksumMismatchException(var18, var22, var19);
+               // Entries look like "<url>:<sha256>". The scheme separator is skipped by the
+               // negative lookahead so that only the checksum separator splits the entry.
+               List parts = new Regex(":(?!(//))").getList(spec, 2);
+               String url = parts.isEmpty() ? null : (String)parts.get(0);
+               String checksum = parts.size() > 1 ? (String)parts.get(1) : null;
+
+               if (url == null || url.trim().isEmpty()) {
+                  log.severe("Ignoring malformed entry in geoip.download.api: '" + spec + "'. Expected format: <url>:<sha256>");
+                  continue;
+               }
+
+               if (LEGACY_GEOIP2_CHECKSUM.equals(checksum)) {
+                  log.warning(
+                     "geoip.download.api contains an outdated checksum for "
+                        + url
+                        + "; update it to "
+                        + CURRENT_GEOIP2_CHECKSUM
+                        + " in config.yml."
+                  );
+                  checksum = CURRENT_GEOIP2_CHECKSUM;
+               } else if (checksum == null) {
+                  log.warning("No SHA-256 checksum is configured for " + url + "; the download will not be verified.");
+               }
+
+               int lastSlash = url.lastIndexOf('/');
+               String fileName = lastSlash >= 0 && lastSlash < url.length() - 1 ? url.substring(lastSlash + 1) : "geoip-api-" + index + ".jar";
+               String target = directory.getAbsolutePath() + File.separator + fileName;
+               Updater.handleStringDefault(LiteBansCore.updater, target, url, null, null, 12, null);
+
+               File downloaded = new File(target);
+               if (!downloaded.isFile()) {
+                  log.severe("GeoIP API download failed: " + url);
+                  continue;
+               }
+
+               String actual = LiteBansCore.updater.getString(FilesKt.getByteArray(downloaded));
+               if (checksum != null && !actual.equals(checksum)) {
+                  downloaded.delete();
+                  throw new ChecksumMismatchException(downloaded, checksum, actual);
                }
             }
 
-            if (!var11.exists()) {
-               var1.info("Downloading GeoIP database (" + var8 + ")...");
-               if (StringsKt.checkCharSequence3(var3.getGeoipDownloadDb(), "YOUR_LICENSE_KEY", false, 2, null)
-                  || StringsKt.checkCharSequence3(var3.getGeoipDownloadDb(), "/geolite.maxmind.", false, 2, null)) {
-                  var1.warning("GeoIP download URL has not yet been configured.");
-                  var1.warning("https://gitlab.com/ruany/LiteBans/-/wikis/GeoIP#geoip-download-issue");
+            if (!database.exists()) {
+               log.info("Downloading GeoIP database (" + databaseName + ")...");
+
+               if (StringsKt.checkCharSequence3(config.getGeoipDownloadDb(), "YOUR_LICENSE_KEY", false, 2, null)
+                  || StringsKt.checkCharSequence3(config.getGeoipDownloadDb(), "/geolite.maxmind.", false, 2, null)) {
+                  log.warning("GeoIP download URL has not yet been configured.");
+                  log.warning("https://gitlab.com/ruany/LiteBans/-/wikis/GeoIP#geoip-download-issue");
                   return;
                }
-            }
 
-            Updater.handleStringDefault(LiteBansCore.updater, var11.getAbsolutePath(), var3.getGeoipDownloadDb(), var8, null, 8, null);
+               Updater.handleStringDefault(LiteBansCore.updater, database.getAbsolutePath(), config.getGeoipDownloadDb(), databaseName, null, 8, null);
+            }
          }
 
-         var4.setGeoIp(new GeoIp(var4.platform, var2, var11));
+         core.setGeoIp(new GeoIp(core.platform, directory, database));
       } catch (Exception var20) {
          this.liteBansCore.logException(var20);
       }

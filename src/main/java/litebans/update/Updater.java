@@ -1,127 +1,101 @@
 package litebans.update;
 
 import java.io.BufferedInputStream;
-import java.io.BufferedReader;
-import java.io.ByteArrayInputStream;
-import java.io.Closeable;
+import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.math.BigInteger;
 import java.net.URL;
 import java.net.URLConnection;
-import java.nio.charset.StandardCharsets;
-import java.security.KeyStore;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
-import java.security.cert.Certificate;
-import java.security.cert.CertificateFactory;
-import java.util.Arrays;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.jar.JarEntry;
-import java.util.jar.JarInputStream;
+import java.util.Locale;
 import java.util.zip.GZIPInputStream;
-import javax.net.ssl.HttpsURLConnection;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManagerFactory;
-import litebans.command.ArgUtils;
-import litebans.command.CommandRegistrationTask;
-import litebans.command.CommandRunnable;
-import litebans.command.LiteBansCommand;
-import litebans.command.OperationCancelledException;
-import litebans.command.TextArgs;
-import litebans.config.Message;
-import litebans.core.LiteBansCore;
-import litebans.core.MessageSender;
-import litebans.core.NotificationManager;
-import litebans.core.PluginInstance;
-import litebans.database.DatabaseManager;
 import litebans.lib.compress.archivers.ArchiveEntry;
-import litebans.lib.compress.archivers.ArchiveInputStream;
-import litebans.lib.compress.archivers.ArchiveStreamFactory;
-import litebans.lib.compress.archivers.tar.TarArchiveEntry;
 import litebans.lib.compress.archivers.tar.TarArchiveInputStream;
-import litebans.lib.kotlin.collections.CollectionsKt;
-import litebans.lib.kotlin.io.ByteStreamsKt;
-import litebans.lib.kotlin.io.CloseableKt;
-import litebans.lib.kotlin.io.FilesKt;
 import litebans.lib.kotlin.jvm.internal.DefaultConstructorMarker;
-import litebans.lib.kotlin.jvm.internal.Intrinsics;
-import litebans.lib.kotlin.text.StringsKt;
-import litebans.platform.ClassLoadDiagnostics;
-import litebans.platform.LiteBansPlatform;
-import litebans.platform.Sender;
-import litebans.randomid.AlphabetCodec;
-import litebans.randomid.LongBitSet;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Downloads the runtime libraries and data files that are not bundled in the plugin jar
+ * (JDBC drivers, the GeoIP API jars and database, SnakeYAML).
+ *
+ * <p>Downloads are restricted to HTTPS, use bounded connect/read timeouts and a hard size limit,
+ * and are written to a temporary file before being moved into place so that a failed or
+ * interrupted download can never leave a truncated file behind that would later be treated as
+ * valid (and, for the checksummed call sites, rejected on every subsequent start).
+ *
+ * <p>Callers are responsible for verifying the SHA-256 checksum of the resulting file; see
+ * {@link #getString(byte[])} and {@code DatabaseManager#loadDriverJar}.
+ */
 public final class Updater {
+   /** Connect timeout for library downloads. Startup is blocked on this, so keep it short. */
+   private static final int CONNECT_TIMEOUT_MILLIS = 15000;
+   /** Read timeout for library downloads. */
+   private static final int READ_TIMEOUT_MILLIS = 30000;
+   /** Hard cap on a single downloaded file. The largest real target is the GeoIP country DB (~10 MB). */
+   private static final long MAX_DOWNLOAD_BYTES = 64L * 1024L * 1024L;
+
    private Updater() {
    }
 
-   public final int getInt() {
-      return LiteBansCore.getIntValue4();
-   }
-
-   public final void handleInt(int var1) {
-      LiteBansCore.handleInt(var1);
-   }
-
-   private final long getLong(String var1) {
-      return (long)Double.parseDouble(var1.substring(2));
+   public Updater(DefaultConstructorMarker var1) {
+      this();
    }
 
    public final void handleString(@NotNull String var1, @NotNull String var2, @NotNull String var3, @NotNull Object[] var4) {
       try {
-      boolean var138;
-      int var139;
-      TrustAllHostnameVerifier var5 = new TrustAllHostnameVerifier();
-      TrustManagerFactory var6 = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-      KeyStore var7 = KeyStore.getInstance(KeyStore.getDefaultType());
-
-      File var98 = new File(var1);
-      if (!var98.exists()) {
-         URLConnection var99 = new URL(var2).openConnection();
-         if (!var5.verify(var2, null) || PluginInstance.Companion.getLiteBansPlatform().getModules() == LiteBansPlatform.pluginModuleArray) {
-            Intrinsics.handleObject(var99, "");
-            ((HttpsURLConnection)var99).setHostnameVerifier(var5);
+         File target = new File(var1);
+         if (target.exists()) {
+            return;
          }
 
-         InputStream var100 = var99.getInputStream();
-         short var12 = 8192;
-         Object var10 = var100 instanceof BufferedInputStream ? (BufferedInputStream)var100 : new BufferedInputStream(var100, var12);
-         if (StringsKt.checkString2(var2, ".gz", false, 2, null)) {
-            var10 = new GZIPInputStream((InputStream)var10);
+         File directory = target.getParentFile();
+         if (directory != null && !directory.exists() && !directory.mkdirs() && !directory.exists()) {
+            throw new IOException("Could not create directory " + directory.getAbsolutePath());
          }
 
-         if (StringsKt.checkString2(var2, "tar.gz", false, 2, null)) {
-            ArchiveInputStream var144 = new ArchiveStreamFactory("UTF-8").getArchiveInputStream("tar", (InputStream)var10);
-            Intrinsics.handleObject(var144, "");
-            var10 = (TarArchiveInputStream)var144;
-            this.handleTarArchiveInputStream((TarArchiveInputStream)var10, var3);
+         URL source = new URL(var2);
+         if (!"https".equalsIgnoreCase(source.getProtocol())) {
+            throw new IOException(
+               "Refusing to download " + var2 + " over " + source.getProtocol() + "; only https downloads are permitted."
+            );
          }
 
-         Closeable var101 = (Closeable)var10;
-         Throwable var102 = null;
+         URLConnection connection = source.openConnection();
+         connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
+         connection.setReadTimeout(READ_TIMEOUT_MILLIS);
+         connection.setRequestProperty("User-Agent", "LiteBans/" + BuildInfo.getString2());
 
+         File temporary = new File(directory, target.getName() + ".download");
+         boolean complete = false;
          try {
-            try {
-               FilesKt.handleFile(var98, ByteStreamsKt.getByteArray((InputStream)var10));
-            } catch (Exception var87) {
-               Boolean.valueOf(LiteBansCore.updater.checkFile(var98, var87));
+            copyWithLimit(connection.getInputStream(), temporary);
+
+            if (isTarGz(var2)) {
+               extractTarEntry(temporary, var3, target);
+            } else {
+               moveIntoPlace(temporary, target);
             }
-         } catch (Throwable var88) {
-            var102 = var88;
-            throw var88;
+
+            complete = true;
          } finally {
-            CloseableKt.handleCloseable(var101, var102);
+            delete(temporary);
+
+            // Never leave a truncated or partially extracted file behind: callers treat the
+            // presence of the file as "already downloaded" and would fail the checksum forever.
+            if (!complete) {
+               delete(target);
+            }
          }
-      }
-      } catch (Exception var145) {
-         throw new RuntimeException(var145);
+      } catch (IOException var5) {
+         throw new RuntimeException(var5);
       }
    }
 
@@ -137,17 +111,14 @@ public final class Updater {
       var0.handleString(var1, var2, var3, var4);
    }
 
+   /** SHA-256 of a byte array, as a lower-case hex string. */
    public final String getString(@NotNull byte[] var1) {
       try {
          MessageDigest var2 = MessageDigest.getInstance("SHA-256");
-         if (var2 != null) {
-            var2.reset();
-            byte[] var3 = var2.digest(var1);
-            var2.reset();
-            return this.getString2(var3);
-         } else {
-            return "";
-         }
+         var2.reset();
+         byte[] var3 = var2.digest(var1);
+         var2.reset();
+         return this.getString2(var3);
       } catch (Exception var4) {
          throw new RuntimeException(var4);
       }
@@ -164,37 +135,111 @@ public final class Updater {
       return var3.toString();
    }
 
-   private final boolean checkFile(File var1, Exception var2) throws Exception {
+   private static boolean isTarGz(@NotNull String var0) {
+      return var0.toLowerCase(Locale.ENGLISH).contains("tar.gz");
+   }
+
+   /** Copies the stream to a file, aborting if the response exceeds {@link #MAX_DOWNLOAD_BYTES}. */
+   private static void copyWithLimit(@NotNull InputStream var0, @NotNull File var1) throws IOException {
+      InputStream input = var0 instanceof BufferedInputStream ? var0 : new BufferedInputStream(var0, 8192);
+      OutputStream output;
+
       try {
-         var1.delete();
+         output = new BufferedOutputStream(new FileOutputStream(var1), 8192);
+      } catch (IOException var8) {
+         input.close();
+         throw var8;
+      }
+
+      try {
+         byte[] buffer = new byte[8192];
+         long total = 0L;
+         int read;
+
+         while ((read = input.read(buffer)) != -1) {
+            total += (long)read;
+            if (total > MAX_DOWNLOAD_BYTES) {
+               throw new IOException(
+                  "Download aborted: response exceeded the " + MAX_DOWNLOAD_BYTES + " byte limit."
+               );
+            }
+
+            output.write(buffer, 0, read);
+         }
       } finally {
-         throw var2;
+         try {
+            output.close();
+         } finally {
+            input.close();
+         }
       }
    }
 
-   private final void handleTarArchiveInputStream(TarArchiveInputStream var1, String var2) throws IOException {
-      boolean var3 = false;
+   /**
+    * Extracts a single, named entry from a gzipped tar archive into {@code var2}.
+    *
+    * <p>Previously this only *validated* that the entry existed and then wrote the raw archive
+    * bytes to the destination, which produced an unusable GeoLite2 database file.
+    */
+   private static void extractTarEntry(@NotNull File var0, @NotNull String var1, @NotNull File var2) throws IOException {
+      TarArchiveInputStream archive = new TarArchiveInputStream(
+         new GZIPInputStream(new BufferedInputStream(new FileInputStream(var0), 8192)), "UTF-8"
+      );
 
-      while (true) {
-         ArchiveEntry var5 = var1.getArchiveEntry();
-         TarArchiveEntry var10000 = var5 instanceof TarArchiveEntry ? (TarArchiveEntry)var5 : null;
-         if ((var5 instanceof TarArchiveEntry ? (TarArchiveEntry)var5 : null) == null) {
-            break;
+      try {
+         ArchiveEntry entry;
+
+         while ((entry = archive.getArchiveEntry()) != null) {
+            if (entry.isDirectory()) {
+               continue;
+            }
+
+            String name = entry.getName();
+            if (name == null || !(name.equals(var1) || name.endsWith('/' + var1))) {
+               continue;
+            }
+
+            OutputStream output = new BufferedOutputStream(new FileOutputStream(var2), 8192);
+
+            try {
+               byte[] buffer = new byte[8192];
+               long total = 0L;
+               int read;
+
+               while ((read = archive.read(buffer, 0, buffer.length)) != -1) {
+                  total += (long)read;
+                  if (total > MAX_DOWNLOAD_BYTES) {
+                     throw new IOException(
+                        "Extraction aborted: entry \"" + var1 + "\" exceeded the " + MAX_DOWNLOAD_BYTES + " byte limit."
+                     );
+                  }
+
+                  output.write(buffer, 0, read);
+               }
+            } finally {
+               output.close();
+            }
+
+            return;
          }
 
-         TarArchiveEntry var4 = var10000;
-         if ((Intrinsics.checkObject(var4.getName(), var2) || StringsKt.checkString2(var4.getName(), '/' + var2, false, 2, null)) && !var4.isDirectory()) {
-            var3 = true;
-            break;
-         }
-      }
-
-      if (!var3) {
-         throw new IOException("Could not find \"" + var2 + "\" in archive");
+         throw new IOException("Could not find \"" + var1 + "\" in archive " + var0.getAbsolutePath());
+      } finally {
+         archive.close();
       }
    }
 
-   public Updater(DefaultConstructorMarker var1) {
-      this();
+   private static void moveIntoPlace(@NotNull File var0, @NotNull File var1) throws IOException {
+      try {
+         Files.move(var0.toPath(), var1.toPath(), StandardCopyOption.REPLACE_EXISTING);
+      } catch (IOException var4) {
+         throw new IOException("Could not move " + var0.getAbsolutePath() + " to " + var1.getAbsolutePath(), var4);
+      }
+   }
+
+   private static void delete(@NotNull File var0) {
+      if (var0.exists() && !var0.delete()) {
+         var0.deleteOnExit();
+      }
    }
 }

@@ -264,7 +264,7 @@ public final class Config {
       }
 
       this.sqlEngine = var10001;
-      String var72 = this.configFile.getString("sql.options", "useSSL=false&serverTimezone=UTC");
+      String var72 = this.configFile.getString("sql.options", "useSSL=true&serverTimezone=UTC");
       this.sqlOptions = var72;
       var72 = "version:8";
       String[] var82 = new String[]{
@@ -307,7 +307,7 @@ public final class Config {
       this.sqlPoolIdleTimeout = (long)DurationUnit.durationParser
          .getDouble(this.getConfigFile().getString(var14, var92), DurationUnit.durationParser.getDouble(var92, 0.0));
       var14 = "sql.pool.max_lifetime";
-      String var93 = "15 minutes";
+      String var93 = "30 minutes";
       this.sqlPoolMaxLifetime = (long)DurationUnit.durationParser
          .getDouble(this.getConfigFile().getString(var14, var93), DurationUnit.durationParser.getDouble(var93, 0.0));
       ConfigSection var84 = this.configFile.getConfigSection("durations.limits");
@@ -724,6 +724,26 @@ public final class Config {
 
       if (this.disableWildcardBans) {
          var159.warning("Wildcard bans are disabled! Wildcard IP-bans and IP-mutes will not take effect.");
+      }
+
+      if (this.sqlPoolMaxConnections < 3) {
+         var159
+            .warning(
+               "sql.pool.max_connections is set to "
+                  + this.sqlPoolMaxConnections
+                  + ". At least 3 pooled connections are required for background work (dupeip/alt lookups and queued history updates); it will be skipped while the pool is exhausted."
+            );
+      }
+
+      if (this.sqlPoolMinConnections > this.sqlPoolMaxConnections) {
+         var159
+            .warning(
+               "sql.pool.min_connections ("
+                  + this.sqlPoolMinConnections
+                  + ") is larger than sql.pool.max_connections ("
+                  + this.sqlPoolMaxConnections
+                  + "); the connection pool may fail to start."
+            );
       }
 
       if (this.disableExpiryUpdate) {

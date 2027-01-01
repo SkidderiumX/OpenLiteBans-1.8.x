@@ -486,32 +486,74 @@ public final class DatabaseManager extends PluginModule {
       return EmptyResultSetHolder.getEmptyResultSet();
    }
 
+   /**
+    * Parses the {@code sql.drivers} configuration list.
+    *
+    * <p>Each entry has the form {@code <name>:<class>[:URL:version:SHA-256]}, where the download
+    * URL, version and checksum are optional (a driver may already be present in
+    * {@code plugins/LiteBans/lib}). Entries used to be indexed positionally without any bounds
+    * checks, so a partially specified driver - which the documented format allows - crashed the
+    * plugin during startup with an ArrayIndexOutOfBoundsException instead of an actionable error.
+    */
    public final List getDriverLibraries(@NotNull LiteBansCore var1) {
       Config var2 = var1.getConfig();
       String[] var3 = var2.getSqlDrivers();
-      String[] var5 = var3;
-      Collection var6 = new ArrayList(var3.length);
-      int var8 = 0;
+      Collection var4 = new ArrayList(var3.length);
+      Regex var5 = new Regex(":(?!(//))");
 
-      for (int var9 = var3.length; var8 < var9; var8++) {
-         String var10 = var5[var8];
-         CharSequence var13 = var10;
-         Regex var14 = new Regex(":(?!(//))");
-         byte var15 = 5;
-         Collection var19 = var14.getList(var13, var15);
-         String[] var16 = /* cast-fix */(String[])(var19.toArray(new String[0]));
-         String var20 = (String)ArraysKt.getObject(var16, 2);
-         String var21 = (String)ArraysKt.getObject(var16, 3);
-         if (var21 != null) {
-            var20 = var20 != null ? StringsKt.getString(var20, "{}", var21, false, 4, null) : null;
+      for (int var6 = 0; var6 < var3.length; var6++) {
+         String var7 = var3[var6];
+         if (var7 == null || var7.trim().isEmpty()) {
+            continue;
          }
 
-         String var22 = (String)ArraysKt.getObject(var16, 4);
-         String var17 = var16[0];
-         var6.add(new DriverLibrary(var17.toLowerCase(Locale.ENGLISH), var16[1], var20, var21, var22));
+         // The first element of the list is the format version marker ("version:8"), not a driver.
+         if (var7.toLowerCase(Locale.ENGLISH).startsWith("version:")) {
+            continue;
+         }
+
+         Collection var8 = var5.getList(var7, 5);
+         String[] var9 = (String[])var8.toArray(new String[0]);
+         if (var9.length < 2 || var9[0] == null || var9[0].trim().isEmpty() || var9[1] == null || var9[1].trim().isEmpty()) {
+            this.platform
+               .getLogger()
+               .severe(
+                  "Ignoring malformed entry in sql.drivers: '"
+                     + var7
+                     + "'. Expected format: <name>:<class>[:URL:version:SHA-256]"
+               );
+            continue;
+         }
+
+         String var10 = var9.length > 2 ? var9[2] : null;
+         String var11 = var9.length > 3 ? var9[3] : null;
+         String var12 = var9.length > 4 ? var9[4] : null;
+         if (var10 != null && var11 != null) {
+            var10 = var10.replace("{}", var11);
+         }
+
+         if (var10 == null) {
+            this.platform
+               .getLogger()
+               .warning(
+                  "No download URL is configured for the '"
+                     + var9[0]
+                     + "' database driver. Place the jar in plugins/LiteBans/lib or add a URL to sql.drivers."
+               );
+         } else if (var12 == null) {
+            this.platform
+               .getLogger()
+               .warning(
+                  "No SHA-256 checksum is configured for the '"
+                     + var9[0]
+                     + "' database driver; the downloaded jar will not be verified. Add ':version:checksum' to sql.drivers."
+               );
+         }
+
+         var4.add(new DriverLibrary(var9[0].toLowerCase(Locale.ENGLISH), var9[1], var10, var11, var12));
       }
 
-      return (List)var6;
+      return (List)var4;
    }
 
    public final CommandAlias getCommandAlias(@NotNull PunishmentStorage var1, int var2, boolean var3) {

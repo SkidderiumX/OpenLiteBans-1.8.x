@@ -67,7 +67,15 @@ sql:
   # Database engine. Only applies to MySQL & MariaDB.
   engine: InnoDB
 
-  options: 'useSSL=false&serverTimezone=UTC'
+  # JDBC connection options. TLS is enabled by default: the connection carries the database
+  # credentials, player IP addresses and the full punishment history, so it should not be sent
+  # in cleartext over an untrusted network.
+  #
+  # If your database server has no TLS support, MySQL/MariaDB will refuse the connection. Only in
+  # that case, set 'useSSL=false' (LiteBans logs a warning when it does). For MySQL 8 with
+  # caching_sha2_password over a plaintext connection you will additionally need
+  # 'allowPublicKeyRetrieval=true'.
+  options: 'useSSL=true&serverTimezone=UTC'
 
   table_prefix: 'litebans_'
 
@@ -432,11 +440,18 @@ ipreport_minimum_accounts: 2
 
 # For Spigot/Fabric instances: If enabled, all players joining this instance will not be checked for bans.
 disable_login_ban_check: false
+# For Spigot instances: By default, a login that happens before LiteBans has finished enabling is
+# allowed (and logged as a warning), because refusing it could lock everyone out after a failed
+# database connect. On a large or slow database a banned player can use that window to connect.
+# Set this to true to reject logins until LiteBans is ready instead.
+fail_closed_login: false
 # For Bungee/Velocity instances: Any servers listed here will not check for banned players on login.
 # Example: disable_login_ban_check_servers: [ 'Hub1', 'Hub2' ]
 disable_login_ban_check_servers: [ ]
 
-# If enabled, LiteBans will notify you when an update is available.
+# Reserved. This open-source port does not ship an update server, so no update check is
+# performed and this option currently has no effect. It is kept so that existing configuration
+# files remain valid.
 update_check: true
 
 debug_level: 0
