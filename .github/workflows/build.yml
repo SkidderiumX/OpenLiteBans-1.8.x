@@ -50,6 +50,10 @@ jobs:
           if [ -f gradle-build.log ]; then
             echo "::notice title=Gradle log head::$(head -45 gradle-build.log | tr '\n' '|' | tr '%' '#')"
             echo "::notice title=Gradle log tail::$(tail -12 gradle-build.log | tr '\n' '|' | tr '%' '#')"
+            if ls build/test-results/test/*.xml >/dev/null 2>&1; then
+              report=$(grep -h -A4 '<failure' build/test-results/test/*.xml | head -24 | tr '\n' '|' | tr '%' '#')
+              echo "::notice title=Test report::$report"
+            fi
             failures=$(grep -n -E 'FAILED|AssertionFailedError|expected:|Test >' gradle-build.log | head -40 | tr '\n' '|' | tr '%' '#')
             if [ -n "$failures" ]; then
               echo "::notice title=Test failures::$failures"
