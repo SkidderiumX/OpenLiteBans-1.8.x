@@ -109,9 +109,10 @@ jobs:
 
       # The plugin downloads its JDBC driver and the GeoIP stack at first start and loads them as
       # code, so every pin in config.yml is checked against Maven Central on every build.
-      - name: Verify pinned runtime libraries
+      - name: Discovery
         run: |
-          python3 .github/scripts/verify_libraries.py || true
+          echo '### Candidate pins' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
           python3 .github/scripts/verify_libraries.py --urls \
             https://repo1.maven.org/maven2/com/h2database/h2/1.4.200/h2-1.4.200.jar \
             https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/2.7.12/mariadb-java-client-2.7.12.jar \
@@ -123,7 +124,13 @@ jobs:
             https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.16.2/jackson-databind-2.16.2.jar \
             https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.16.2/jackson-core-2.16.2.jar \
             https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.16.2/jackson-annotations-2.16.2.jar \
-            https://repo1.maven.org/maven2/org/yaml/snakeyaml/2.4/snakeyaml-2.4.jar
+            https://repo1.maven.org/maven2/org/yaml/snakeyaml/2.4/snakeyaml-2.4.jar 2>&1 | tee /tmp/discovery.txt
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          sed -n '1,200p' /tmp/discovery.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify pinned runtime libraries
+        run: |
+          python3 .github/scripts/verify_libraries.py
 
       - name: Upload plugin jar
         uses: actions/upload-artifact@v4

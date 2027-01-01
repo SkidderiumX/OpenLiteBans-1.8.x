@@ -82,7 +82,11 @@ def main(argv):
         # Discovery mode: print the pin (and the Java level) for the given artifact URLs. Used when
         # bumping a version: the output can be pasted into config.yml.
         for url in argv[1:]:
-            data = download(url)
+            try:
+                data = download(url)
+            except Exception as error:
+                print("FAILED %s -> %s" % (url, error))
+                continue
             major = java_version_of(data)
             print("%s java=%s sha256=%s" % (url, major, hashlib.sha256(data).hexdigest()))
             print("::notice title=Candidate pin::%s sha256=%s java=%s"
