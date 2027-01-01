@@ -116,12 +116,13 @@ jobs:
 
           # Nothing that is downloaded at runtime may be bundled: the jar is not redistributing
           # third-party binaries, and a stale copy would shadow the pinned download.
-          bundled=$(unzip -l "$jar" | grep -E '\.mmdb$|[^ /]\.jar$' || true)
+          # -Z1 lists entry names only (unzip -l prints an "Archive: ...jar" header, which is not an entry).
+          bundled=$(unzip -Z1 "$jar" | grep -E '\.mmdb$|\.jar$' || true)
           if [ -n "$bundled" ]; then
             echo "::error title=jar contents::downloaded-at-runtime artefacts are bundled in the jar: $(echo "$bundled" | tr '\n' '|' | tr '%' '#')"; exit 1
           fi
 
-          if unzip -l "$jar" | grep -qE 'litebans/[^ ]*Test\.class$'; then
+          if unzip -Z1 "$jar" | grep -qE 'litebans/[^ ]*Test\.class$'; then
             echo "::error title=jar contents::test classes leaked into the plugin jar"; exit 1
           fi
 
