@@ -426,7 +426,7 @@ public final class BanCommand extends PunishCommand {
                                           if (var38 == null) {
                                              this.applyTemplate(var115, var238);
                                           } else {
-                                             Double var302 = StringsKt.getDouble(RegexReplace.getString(DurationUnit.durationParser.getRegex2(), var238, ""));
+                                             Double var302 = DurationUnit.durationParser.parseDoubleOrNull(RegexReplace.getString(DurationUnit.durationParser.getRegex2(), var238, ""));
                                              if (var302 == null) {
                                                 this.applyTemplate(var115, var238);
                                              } else {

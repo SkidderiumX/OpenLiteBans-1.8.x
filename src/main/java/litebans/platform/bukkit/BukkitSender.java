@@ -54,8 +54,13 @@ public class BukkitSender implements Sender {
             } else {
                FoliaScheduler.handleBukkitPlugin(this.bukkitPlugin, () -> handleCommandSender2(var2, var1));
             }
-         } else {
+         } else if (this.bukkitPlugin.getServer().isPrimaryThread()) {
             this.bukkitPlugin.getServer().dispatchCommand(var2, var1);
+         } else {
+            // Dispatching a command touches the server tick loop; punishment flows call this from
+            // async database callbacks, so it has to be handed back to the primary thread the same
+            // way kick() already does.
+            this.bukkitPlugin.runSync(() -> handleCommandSender5(this.bukkitPlugin, var2, var1));
          }
       }
    }
@@ -228,6 +233,10 @@ public class BukkitSender implements Sender {
 
    private static final void handleCommandSender(CommandSender var0, String var1) {
       var0.sendMessage(var1);
+   }
+
+   private static final void handleCommandSender5(BukkitPlugin var0, CommandSender var1, String var2) {
+      var0.getServer().dispatchCommand(var1, var2);
    }
 
    private final void handleCommandSender2(CommandSender var1, String var2) {

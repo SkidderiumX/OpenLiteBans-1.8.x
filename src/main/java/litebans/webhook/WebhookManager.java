@@ -41,12 +41,29 @@ public final class WebhookManager {
       LiteBansCore var5 = this.liteBansCore;
       byte var6 = 1;
       if (var5.isDebugLevel(var6)) {
-         var5.debug("Fetch webhook: " + var1 + " => '" + var2 + '\'');
+         var5.debug("Fetch webhook: " + var1 + " => " + redactWebhookUrl(var2));
       }
 
       return !Intrinsics.checkObject(var2, "on") && !Intrinsics.checkObject(var2, "true") && var2.length() != 0
          ? (!Intrinsics.checkObject(var2, "off") && !Intrinsics.checkObject(var2, "false") ? var2 : "")
          : this.string;
+   }
+
+   /**
+    * Webhook URLs are credentials: anyone who knows the URL can post to the channel. Only the
+    * endpoint prefix is logged; the token is replaced so that debug output can be shared safely.
+    */
+   private static String redactWebhookUrl(String var0) {
+      if (var0 == null || var0.isEmpty()) {
+         return "'' (disabled)";
+      }
+
+      int var1 = var0.lastIndexOf('/');
+      if (var1 <= 0 || var1 == var0.length() - 1) {
+         return "'<redacted>'";
+      }
+
+      return "'" + var0.substring(0, var1 + 1) + "***'";
    }
 
    public final WebhookManager getWebhookManager() {

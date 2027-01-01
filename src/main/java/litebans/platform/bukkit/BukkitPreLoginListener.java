@@ -1,6 +1,7 @@
 package litebans.platform.bukkit;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import litebans.config.Config;
 import litebans.core.LiteBansCore;
 import litebans.core.NotificationManager;
 import litebans.hook.ServerListPlusBanProvider;
@@ -67,12 +68,24 @@ public final class BukkitPreLoginListener implements BukkitListener {
                      .getLogger()
                      .severe("Enable late-bind in spigot.yml to fix this problem, otherwise banned players can join before LiteBans has been loaded.");
                }
+
+               // By default the login is allowed while the plugin is still starting, which means a
+               // banned player can slip through during a slow database connect. Servers that prefer
+               // to reject logins during that window can opt in with fail_closed_login.
+               if (this.isFailClosedLogin()) {
+                  var1.disallow(Result.KICK_OTHER, "The server is still starting. Please reconnect in a moment.");
+               }
             } else {
                this.run();
                this.notificationManager.getLoginCheck().handleObject(var1);
             }
          }
       }
+   }
+
+   private final boolean isFailClosedLogin() {
+      Config var1 = this.liteBansCore.getConfig();
+      return var1 != null && var1.getConfigFile().checkString("fail_closed_login", false);
    }
 
    private final void run() {

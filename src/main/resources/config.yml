@@ -67,19 +67,68 @@ sql:
   # Database engine. Only applies to MySQL & MariaDB.
   engine: InnoDB
 
-  options: 'useSSL=false&serverTimezone=UTC'
+  # Transport security for the database connection.
+  # The connection carries the database credentials, player IP addresses and the full punishment
+  # history, so it should not be sent in cleartext over an untrusted network.
+  #
+  #   disabled     No TLS. Only for loopback or otherwise trusted networks.
+  #   preferred    The JDBC driver's own default (MySQL and PostgreSQL ask for TLS when the server
+  #                offers it, MariaDB's driver does not). Use this to keep an existing setup as-is.
+  #   required     Require an encrypted connection; the server certificate is not validated.
+  #   verify_ca    Require encryption and a certificate signed by a trusted CA (host name unchecked).
+  #   verify_full  Require encryption, a CA-signed certificate and a matching host name.
+  #
+  # The plugin translates this into the property your driver actually understands:
+  #   MySQL      sslMode = DISABLED | REQUIRED | VERIFY_CA | VERIFY_IDENTITY
+  #   MariaDB    sslMode = DISABLE  | TRUST    | VERIFY_CA | VERIFY_FULL
+  #   PostgreSQL sslmode = disable  | require  | verify-ca | verify-full
+  # H2 and SQLite are local files and are not affected.
+  #
+  # Certificate validation (verify_ca / verify_full) needs the CA in the JVM trust store, or the
+  # driver's own trust settings: MySQL/MariaDB 'trustCertificateKeyStoreUrl' and
+  # 'trustCertificateKeyStorePassword', PostgreSQL 'sslrootcert'. With MariaDB, note that "trust" is
+  # the first encrypted mode; there is no "use TLS if available, otherwise fall back".
+  #
+  # Upgrading from an older version? sql.tls did not exist before; the plugin then uses 'preferred',
+  # so an existing configuration keeps its current behaviour. Delete any TLS property from
+  # sql.options (such as 'useSSL=false' or 'sslmode=disable') and let sql.tls decide instead.
+  tls: required
+
+  # Extra JDBC connection properties, driver specific, appended to the JDBC URL as '&key=value'.
+  # Leave empty unless your driver or database needs something specific; the plugin already sets
+  # the properties it needs, and sql.tls covers transport security.
+  #   MySQL 8 examples:      'serverTimezone=UTC' or 'allowPublicKeyRetrieval=true'
+  #                          (the latter only for caching_sha2_password over a plaintext connection)
+  #   PostgreSQL examples:   'ApplicationName=litebans' or 'sslrootcert=/path/to/ca.pem'
+  #   H2 examples:           ';MODE=MySQL'  (H2 settings must keep the leading semicolon)
+  # Properties are passed to whichever driver is selected, so do not put MySQL options here when
+  # sql.driver is PostgreSQL (or the other way around). For H2/SQLite, MySQL-style options are
+  # ignored with a warning instead of being appended to the database path.
+  options: ''
 
   table_prefix: 'litebans_'
 
   # Format: <name>:<class>[:URL:version:SHA-256]
   # SQLite is only included here for importing purposes, use H2 instead.
+  #
+  # Every entry is downloaded on first start and loaded as code, so the SHA-256 pin is what protects
+  # you from a tampered mirror. The plugin never rewrites these lines: if a pin does not match it
+  # refuses the download and tells you both hashes.
+  #
+  # The versions below are the newest ones that still run on Java 8, which is what a 1.8.8 server
+  # uses (CI verifies the class file level of every pinned jar):
+  #   * MariaDB Connector/J 3.x is compiled for Java 11 and cannot be loaded by a Java 8 server, so
+  #     this uses the 2.7.x line, which is the last one that supports Java 8.
+  #   * H2 2.x rewrites the database file on first open and cannot read a 1.4.x database, so this
+  #     stays on 1.4.200, the newest 1.4.x release.
+  # See SECURITY.md for the review behind each pin and for the command that produces a new one.
   drivers:
     - version:8
     - 'mysql:com.mysql.cj.jdbc.Driver:https://repo1.maven.org/maven2/mysql/mysql-connector-java/{}/mysql-connector-java-{}.jar:8.0.29:d4e32d2a6026b5acc00300b73a86c28fb92681ae9629b21048ee67014c911db6'
-    - 'pgsql:org.postgresql.Driver:https://repo1.maven.org/maven2/org/postgresql/postgresql/{}/postgresql-{}.jar:42.4.0:fe25b9c0a2c59458504ec88862853df522ee87f8a02564835d537c29ae4cb125'
-    - 'mariadb:org.mariadb.jdbc.Driver:https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/{}/mariadb-java-client-{}.jar:3.1.2:aaec1ad348d030a65b25c93c65cdaf472bf8b4b6b314b965e5ba13aec81bc622'
-    - 'sqlite:org.sqlite.JDBC:https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/{}/sqlite-jdbc-{}.jar:3.8.11.1:58ab29176a24a85a0c76177561257a986c4865e45730b79882c688846371d341'
-    - 'h2:org.h2.Driver:https://repo1.maven.org/maven2/com/h2database/h2/{}/h2-{}.jar:1.4.197:37f5216e14af2772930dff9b8734353f0a80e89ba3f33e065441de6537c5e842'
+    - 'pgsql:org.postgresql.Driver:https://repo1.maven.org/maven2/org/postgresql/postgresql/{}/postgresql-{}.jar:42.7.15:9776fca62dfc84f312d5c1aff9791f6f3cf56d518a8eca4a3a8dca7a95ef8881'
+    - 'mariadb:org.mariadb.jdbc.Driver:https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/{}/mariadb-java-client-{}.jar:2.7.12:ccf16f38a7bc5bd55e59aa5e3590d74faebb2fb92d111ed5641d5175c4a3624a'
+    - 'sqlite:org.sqlite.JDBC:https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/{}/sqlite-jdbc-{}.jar:3.46.1.3:4a4832720a65eaf7f4d6fd7ede52087b994dc5633c076f9e994dc0c8b4b0b4fa'
+    - 'h2:org.h2.Driver:https://repo1.maven.org/maven2/com/h2database/h2/{}/h2-{}.jar:1.4.200:3ad9ac4b6aae9cd9d3ac1c447465e1ed06019b851b893dd6a8d76ddb6d85bca6'
 
 durations:
   ## DURATIONS ##
@@ -244,11 +293,14 @@ geoip:
     # https://gitlab.com/ruany/LiteBans/-/wikis/GeoIP
     db: https://download.maxmind.com/app/geoip_download?edition_id=GeoLite2-Country&license_key=YOUR_LICENSE_KEY&suffix=tar.gz
     api:
-      - https://repo1.maven.org/maven2/com/maxmind/geoip2/geoip2/2.1.0/geoip2-2.1.0.jar:81035e738fc392bcfb00be5d39f50fde56692ba305b21338412da9c0fc98e3fb
-      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.4.3/jackson-annotations-2.4.3.jar:3c680cfafad00cfe1432514f19c5c13fde17913aa2269a9844882404242f6452
-      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.4.3/jackson-core-2.4.3.jar:2c77b1c9441f257eb9e3dda476758a034a9383ef848f97b9949287a0519923e6
-      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.4.3/jackson-databind-2.4.3.jar:d7ac4f5ce138ce63478673e64378c2efd27f0294602f0fc69cb867685c723797
-      - https://repo1.maven.org/maven2/com/maxmind/db/maxmind-db/1.0.0/maxmind-db-1.0.0.jar:3cd5c1c731d8d9cb561d4e53ad6017862e4917cc08c24f45111061b1c2170b06
+      # Format: <url>:<sha256>. The GeoIP 2 reader and the Jackson/maxmind-db jars it needs. These are
+      # loaded as code, so keep the pins and only replace a line as a whole (SECURITY.md documents how
+      # to compute the new value).
+      - https://repo1.maven.org/maven2/com/maxmind/geoip2/geoip2/2.17.0/geoip2-2.17.0.jar:aef858fc64d5fee65be249780ea18eb3eac0a29791b4c7de0515326bc5031fc0
+      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.18.2/jackson-annotations-2.18.2.jar:581bd61000ef7648943f781ca05689e56d03f6052748365a8e2b3a9b5d3fa32f
+      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.18.2/jackson-core-2.18.2.jar:d8054ae7c0d1c2d2f55d28e46026ebe5892881f3fab5f439233184381c3b4a1f
+      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.18.2/jackson-databind-2.18.2.jar:4b364e6850dc89172fcf1d4dd26b8ff5488eda44ff4657e22dd265203dd5ab3c
+      - https://repo1.maven.org/maven2/com/maxmind/db/maxmind-db/2.1.0/maxmind-db-2.1.0.jar:04a7281ddb9f96ab9eacacbe35bb4c8583a8369973d8883acf5faae91f851572
 
 security:
   # If enabled, only the console can see IP addresses in /dupeip output.
@@ -432,11 +484,18 @@ ipreport_minimum_accounts: 2
 
 # For Spigot/Fabric instances: If enabled, all players joining this instance will not be checked for bans.
 disable_login_ban_check: false
+# For Spigot instances: By default, a login that happens before LiteBans has finished enabling is
+# allowed (and logged as a warning), because refusing it could lock everyone out after a failed
+# database connect. On a large or slow database a banned player can use that window to connect.
+# Set this to true to reject logins until LiteBans is ready instead.
+fail_closed_login: false
 # For Bungee/Velocity instances: Any servers listed here will not check for banned players on login.
 # Example: disable_login_ban_check_servers: [ 'Hub1', 'Hub2' ]
 disable_login_ban_check_servers: [ ]
 
-# If enabled, LiteBans will notify you when an update is available.
+# Reserved. This open-source port does not ship an update server, so no update check is
+# performed and this option currently has no effect. It is kept so that existing configuration
+# files remain valid.
 update_check: true
 
 debug_level: 0

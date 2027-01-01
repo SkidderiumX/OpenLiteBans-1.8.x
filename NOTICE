@@ -1,0 +1,60 @@
+# NOTICE
+
+This file lists third-party components contained in this repository and in the plugin jar, and the
+attribution they require. **It is not a license for this repository.** This project has no `LICENSE`
+file yet: see `README.md` ("Provenance and licensing") and `THIRD-PARTY.md`. Publishing, redistributing
+or accepting outside contributions needs that decision made by the maintainer first.
+
+## Status: attribution is incomplete
+
+The code in this repository was produced by deobfuscating LiteBans 2.19.0 bytecode. The libraries that
+are vendored as source under `src/main/java/litebans/lib/` were relocated into the `litebans.lib`
+package, and their file headers — including the copyright lines and license headers — did not survive
+that step.
+
+The exact copyright lines must be copied from the upstream release each component was taken from. They
+are **not** reconstructed here, because guessing a copyright holder or a year would be worse than
+leaving the gap visible. Whoever finishes this has the upstream sources at the URLs below.
+
+| Path | Component | Upstream | License | Copyright line |
+|---|---|---|---|---|
+| `src/main/java/litebans/lib/hikari/**` | HikariCP connection pool | https://github.com/brettwooldridge/HikariCP | Apache-2.0 | to be restored from upstream `LICENSE`/`NOTICE` |
+| `src/main/java/litebans/lib/compress/**` | Apache Commons Compress | https://commons.apache.org/proper/commons-compress/ | Apache-2.0 | to be restored from upstream `NOTICE.txt` |
+| `src/main/java/litebans/lib/json/**` | JSON parser and object model (json.org style) | https://www.json.org/ | MIT-style ("The Software shall be used for Good, not Evil") | to be restored from the upstream source headers |
+| `src/main/java/litebans/lib/kotlin/**` | Kotlin standard library subset | https://github.com/JetBrains/kotlin | Apache-2.0 | to be restored from upstream `LICENSE` |
+| `libs/ServerListPlus-3.5.0-Universal.jar` | Compile-only dependency for the ServerListPlus hook | not published to a public Maven repository | to be determined | provenance must be documented before redistribution |
+
+Apache-2.0 requires giving recipients a copy of the license and preserving notices; that obligation is
+currently unmet. Restoring the per-file headers or shipping the upstream `LICENSE`/`NOTICE` texts
+alongside `THIRD-PARTY.md` closes it.
+
+## Downloaded at runtime (not distributed here)
+
+The plugin does not bundle these; it downloads them on first start and pins each URL with a SHA-256
+checksum in `config.yml` (or, for SnakeYAML, in `LiteBansCore`). Their licenses are the upstream ones:
+
+| Artifact | License |
+|---|---|
+| `com.h2database:h2` | MPL-2.0 or EPL-1.0 (dual) |
+| `org.mariadb.jdbc:mariadb-java-client` | LGPL-2.1 |
+| `mysql:mysql-connector-java` | GPL-2.0 with the Universal FOSS Exception |
+| `org.postgresql:postgresql` | BSD-2-Clause |
+| `org.xerial:sqlite-jdbc` | Apache-2.0 |
+| `org.yaml:snakeyaml` | Apache-2.0 |
+| `com.maxmind.geoip2:geoip2`, `com.maxmind.db:maxmind-db` | Apache-2.0 |
+| `com.fasterxml.jackson.core:jackson-databind` / `-core` / `-annotations` | Apache-2.0 |
+| GEOIP database (`GeoLite2-Country`) | MaxMind GeoLite2 EULA, including its attribution requirement |
+
+If the GeoLite2 database is used, MaxMind's terms require attribution along these lines:
+
+> This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com.
+
+Check the current wording in MaxMind's GeoLite2 EULA before publishing a server listing or
+documentation that mentions the data.
+
+## This repository's own license
+
+Unresolved, and deliberately not invented here. Upstream LiteBans is a commercial plugin; whether this
+port may be redistributed at all is a question for the maintainer, not something a file listing can
+settle. Until a `LICENSE` exists, treat the repository as "all rights reserved" and do not redistribute
+builds of it.

@@ -447,7 +447,11 @@ public final class SyncManager extends PluginModule implements Runnable {
 
                   Object var11 = var7[var9];
                   Sender var12 = (Sender)var11;
-                  if (PunishmentEntry.wildcardPattern.checkBoolean(true, var12.getIp(), var3, PunishmentEntry.wildcardPattern.checkString(var3))) {
+                  // The wildcard IP of the punishment (var3) is the LIKE pattern; the online player's
+                  // address is the value being matched against it. The arguments were previously
+                  // passed the other way round, so this never matched and wildcard punishments were
+                  // never broadcast across servers.
+                  if (PunishmentEntry.wildcardPattern.checkBoolean(true, var3, var12.getIp(), PunishmentEntry.wildcardPattern.checkString(var3))) {
                      var44 = false;
                      break;
                   }

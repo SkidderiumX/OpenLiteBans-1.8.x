@@ -31,23 +31,46 @@ public final class GeoIp {
    public static final String string2 = "geoip.error";
 
    public GeoIp(@NotNull LiteBansPlatform var1, @NotNull File var2, @NotNull File var3) {
+      this(var1, var2, var3, null);
+   }
+
+   /**
+    * @param var4 when not null, the file names of the jars this version expects. Jars left behind by
+    *             an older version are then ignored (and reported) instead of being loaded, because a
+    *             stale copy of geoip2 or its jackson dependency would otherwise be picked by the
+    *             class loader arbitrarily.
+    */
+   public GeoIp(@NotNull LiteBansPlatform var1, @NotNull File var2, @NotNull File var3, @Nullable String[] var4) {
       this.liteBansPlatform = var1;
 
       try {
          File[] var10000 = var2.listFiles(GeoIp::checkFile);
          Intrinsics.handleObject(var10000);
-         File[] var4 = var10000;
-         File[] var8 = var4;
-         Collection var9 = new ArrayList(var4.length);
+         File[] var4files = var10000;
+         Collection var9 = new ArrayList(var4files.length);
          int var11 = 0;
 
-         for (int var12 = var4.length; var11 < var12; var11++) {
-            File var13 = var8[var11];
+         for (int var12 = var4files.length; var11 < var12; var11++) {
+            File var13 = var4files[var11];
+            if (var4 != null && !contains(var4, var13.getName())) {
+               var1.getLogger()
+                  .warning(
+                     "Ignoring stale GeoIP library "
+                        + var13.getName()
+                        + " in plugins/LiteBans/lib (it is not part of geoip.download.api in this version); delete it to silence this warning."
+                  );
+               continue;
+            }
+
             var9.add(var13.toURI().toURL());
          }
 
          Collection var6 = (List)var9;
          URL[] var5 = /* cast-fix */(URL[])(var6.toArray(new URL[0]));
+         if (var5.length == 0) {
+            var1.getLogger().warning("No GeoIP libraries are available; country lookups are disabled.");
+            return;
+         }
          Class var23 = new URLClassLoader(var5, Driver.class.getClassLoader()).loadClass("com.maxmind.geoip2.DatabaseReader$Builder");
          Class[] var7 = new Class[]{File.class};
          Constructor var24 = var23.getConstructor(var7);
@@ -82,6 +105,16 @@ public final class GeoIp {
       } catch (Throwable var17) {
          var17.printStackTrace();
       }
+   }
+
+   private static boolean contains(String[] values, String value) {
+      for (String candidate : values) {
+         if (candidate != null && candidate.equals(value)) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    public final String getString(@Nullable String var1) {
