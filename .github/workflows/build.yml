@@ -42,6 +42,15 @@ jobs:
           done
           exit 1
 
+      - name: Show Gradle log tail
+        if: always()
+        run: |
+          if [ -f gradle-build.log ]; then
+            echo "::notice title=Gradle tail::$(tail -30 gradle-build.log | tr '\n' '|' | tr '%' '#')"
+          else
+            echo "::warning title=Gradle tail::no gradle-build.log was produced"
+          fi
+
       - name: Check for decompiler artifacts
         run: |
           # The sources still contain markers left by the decompiler ($VF ... and /* cast-fix */).
