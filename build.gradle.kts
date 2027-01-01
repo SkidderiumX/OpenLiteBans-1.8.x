@@ -1,3 +1,7 @@
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
 plugins {
     id("java-library")
 }
@@ -73,10 +77,10 @@ val generateBuildConstants = tasks.register("generateBuildConstants") {
     doLast {
         val directory = outputDir.get().asFile.resolve("litebans/update")
         directory.mkdirs()
-        val buildTime = java.time.format.DateTimeFormatter
+        val buildTime = DateTimeFormatter
             .ofPattern("yyyy-MM-dd@HH:mm")
-            .withZone(java.time.ZoneOffset.UTC)
-            .format(java.time.Instant.now())
+            .withZone(ZoneOffset.UTC)
+            .format(Instant.now())
 
         directory.resolve("BuildConstants.java").writeText(
             """
