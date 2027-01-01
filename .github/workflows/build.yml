@@ -116,9 +116,10 @@ jobs:
 
           # Nothing that is downloaded at runtime may be bundled: the jar is not redistributing
           # third-party binaries, and a stale copy would shadow the pinned download.
-          bundled=$(unzip -l "$jar" | grep -cE '\.mmdb$|[^ /]\.jar$' || true)
-          if [ "$bundled" -ne 0 ]; then
-            echo "::error title=jar contents::$bundled downloaded-at-runtime artefact(s) are bundled in the jar"; exit 1
+          bundled=$(unzip -l "$jar" | grep -E '\.mmdb$|[^ /]\.jar$' || true)
+          if [ -n "$bundled" ]; then
+            echo "$bundled"
+            echo "::error title=jar contents::downloaded-at-runtime artefacts are bundled in the jar"; exit 1
           fi
 
           if unzip -l "$jar" | grep -qE 'litebans/[^ ]*Test\.class$'; then
