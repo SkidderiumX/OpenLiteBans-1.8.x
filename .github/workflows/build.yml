@@ -30,7 +30,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build and run tests
-        run: ./gradlew build --no-daemon --stacktrace
+        run: ./gradlew build --no-daemon --console=plain --stacktrace 2>&1 | tee gradle-build.log
+
+      # Surfaces compiler/test failures as check annotations, which is the only part of the log that
+      # some CI viewers and the GitHub API expose reliably.
+      - name: Report build errors
+        if: failure()
+        run: |
+          grep -E '^(e: |.*error: |.*Execution failed|FAILURE:)' gradle-build.log | head -40 | while IFS= read -r line; do
+            echo "::error title=Gradle::$line"
+          done
+          exit 1
 
       - name: Check for decompiler artifacts
         run: |
