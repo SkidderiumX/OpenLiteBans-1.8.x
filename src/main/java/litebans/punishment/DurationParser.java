@@ -13,9 +13,34 @@ import litebans.lib.kotlin.text.Regex;
 import litebans.lib.kotlin.text.RegexReplace;
 import litebans.lib.kotlin.text.StringsKt;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 public final class DurationParser {
    private DurationParser() {
+   }
+
+   /**
+    * Parses a decimal number or returns {@code null} when the input is not one.
+    *
+    * <p>Fractional durations such as {@code 1.5d} or {@code 0.5h} never worked: the relocated
+    * Kotlin runtime's {@code String.toDoubleOrNull()} only screens the integer part before the
+    * decimal point, so {@code "1.5"} was reported as "not a number", the parse fell through to the
+    * caller's default, and the command turned "1.5d" into a permanent punishment. Parsing therefore
+    * goes through {@link Double#parseDouble}, which accepts fractions; non-finite values are
+    * rejected so that {@code NaN}/{@code Infinity} cannot be turned into a duration of zero.
+    */
+   @Nullable
+   public static Double parseDoubleOrNull(@Nullable String var0) {
+      if (var0 == null) {
+         return null;
+      } else {
+         try {
+            double var1 = Double.parseDouble(var0.trim());
+            return Double.isNaN(var1) || Double.isInfinite(var1) ? null : var1;
+         } catch (NumberFormatException var3) {
+            return null;
+         }
+      }
    }
 
    public final Regex getRegex() {
@@ -114,7 +139,7 @@ public final class DurationParser {
             return var2;
          } else {
             String var12 = StringsKt.getString((String)var4.get(0), ',', '.', false, 4, null);
-            Double var6 = StringsKt.getDouble(var12);
+            Double var6 = parseDoubleOrNull(var12);
             if (var6 != null) {
                String var16 = String.valueOf(StringsKt.getChar2(var12));
                Intrinsics.handleObject(var16, "");
@@ -133,7 +158,7 @@ public final class DurationParser {
                }
             }
 
-            Double var17 = StringsKt.getDouble(RegexReplace.getString(this.getRegex2(), var12, ""));
+            Double var17 = parseDoubleOrNull(RegexReplace.getString(this.getRegex2(), var12, ""));
             if (var17 != null) {
                double var13 = var17;
                String var9 = RegexReplace.getString(this.getRegex(), var12, "");

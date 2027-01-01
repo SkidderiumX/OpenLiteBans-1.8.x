@@ -3,7 +3,6 @@ package litebans.punishment;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import litebans.lib.kotlin.jvm.internal.DefaultConstructorMarker;
-import litebans.lib.kotlin.text.RegexReplace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -42,13 +41,19 @@ class DurationParserTest {
    @Test
    @DisplayName("fractional durations are supported")
    void parsesFractions() {
-      double actual = parser.getDouble("1.5h", -1.0);
-      String diagnostics = "1.5h -> " + actual
-         + "; strippedNumber=" + RegexReplace.getString(parser.getRegex2(), "1.5h", "")
-         + "; strippedUnit=" + RegexReplace.getString(parser.getRegex(), "1.5h", "")
-         + "; unitLookup=" + parser.getDurationUnit(RegexReplace.getString(parser.getRegex(), "1.5h", ""))
-         + "; hours=" + DurationUnit.HOURS.getLong(1.5);
-      assertEquals((double)HOUR + MINUTE * 30L, actual, 1.0, diagnostics);
+      // "1.5d" used to fall through to the default (permanent) because the relocated Kotlin runtime
+      // refuses to parse a number with a decimal point.
+      assertEquals((double)HOUR + MINUTE * 30L, parser.getDouble("1.5h", -1.0), 1.0);
+      assertEquals(12.0 * HOUR, parser.getDouble("0.5d", -1.0), 1.0);
+      assertEquals(30.0 * MINUTE, parser.getDouble("0.5h", -1.0), 1.0);
+      assertEquals(45.0 * SECOND, parser.getDouble("0.75m", -1.0), 1.0);
+   }
+
+   @Test
+   @DisplayName("non-finite numbers are not treated as durations")
+   void rejectsNonFinite() {
+      assertEquals(-1.0, parser.getDouble("NaN", -1.0), 0.0);
+      assertEquals(-1.0, parser.getDouble("1e9999", -1.0), 0.0);
    }
 
    @Test
