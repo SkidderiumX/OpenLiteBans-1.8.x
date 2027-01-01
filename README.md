@@ -71,7 +71,8 @@ Run the tests with `./gradlew test` (see `CONTRIBUTING.md` for what is covered).
 Every push and pull request is built and tested by GitHub Actions
 (`.github/workflows/build.yml`): it validates the Gradle wrapper, enforces the pinned Gradle
 distribution checksum, runs the tests, checks that no new decompiler artifacts were introduced,
-verifies the contents of the produced jar and attaches it to the run as `litebans-jar`.
+verifies the contents of the produced jar, verifies every pinned runtime library against Maven
+Central (checksum + Java 8 bytecode level) and attaches the jar to the run as `litebans-jar`.
 
 ---
 
@@ -93,8 +94,15 @@ Consequences you should know about:
   `plugins/LiteBans/lib/` beforehand. Only HTTPS downloads are permitted.
 * Keep the checksums in `sql.drivers` / `geoip.download.api`. Removing one disables verification
   for that jar and the plugin logs a warning.
-* The dependency pins that ship in `config.yml` are old (see `SECURITY.md` for the list and the
-  bump procedure); they are what upstream 2.19.0 used.
+* The pins that ship in `config.yml` are current and are the newest releases of each library that
+  still run on Java 8 (see `SECURITY.md` for the review behind each one and the bump procedure).
+  An existing installation keeps its own `config.yml`; the plugin then logs a warning for every entry
+  this release replaced instead of editing the file. Delete the old jar from `plugins/LiteBans/lib/`
+  after updating an entry — a stored jar is never overwritten.
+* `sql.tls` replaces the MySQL-only `useSSL` option. `required` (the shipped default) encrypts without
+  validating the certificate, `verify_ca`/`verify_full` validate it, and `preferred` keeps whatever the
+  driver does by default. A configuration without `sql.tls` is treated as `preferred`, so upgrading
+  never changes the connection mode by itself.
 
 ---
 
@@ -109,8 +117,11 @@ Consequences you should know about:
 
 Notable options to review after installing:
 
-* `sql.options` — **TLS is on by default** (`useSSL=true`). The connection carries credentials, IPs
-  and the full punishment history. Only set `useSSL=false` if your database cannot do TLS.
+* `sql.tls` — transport security, translated into the property each driver understands (`sslMode`
+  for MySQL/MariaDB, `sslmode` for PostgreSQL; H2 and SQLite are local files and are not affected).
+  The connection carries credentials, IPs and the full punishment history, so do not set it to
+  `disabled` unless the database is on loopback. A TLS property written by hand in `sql.options` is
+  never overwritten.
 * `sql.pool.max_connections` — keep it at 3 or more. Background work (alt lookups, queued history
   writes) is skipped while the pool is exhausted, and the plugin warns at startup if the pool is too
   small.
@@ -142,6 +153,7 @@ grant the `litebans.*` nodes explicitly — the default `op` values only protect
 | "Ignored AsyncPlayerPreLoginEvent; plugin is not enabled yet!" | The database is slow and a player joined during startup; set `late-bind: true` in `spigot.yml` (or `fail_closed_login: true`). |
 | "Database SSL connection support is disabled" | `sql.options` contains `useSSL=false`; MySQL 8 refuses the handshake without TLS. |
 | "Access denied for user" | The database, user or grants are wrong; the plugin prints the exact database name it tried. |
+| `UnsupportedClassVersionError` mentioning `h2`, `mariadb` or `jackson` | `plugins/LiteBans/lib/` holds a jar from an older pin that a Java 8 server cannot load. Update the entry in `config.yml` to the one shipped in this version and delete the old jar. |
 | GeoIP says `geoip.unavailable` | The MaxMind database was not downloaded — check `geoip.download.db` (it needs a license key) and the console for a checksum error. |
 | Punishments apply but history/alts do not update | `sql.pool.max_connections` is below 3, or the pool is exhausted. |
 | A changed message does not show up | Run `/litebans reload`; if `messages.yml` is invalid the plugin keeps the old file and logs the parse error. |
@@ -157,4 +169,7 @@ numeric method suffixes (`getString2`, `handleString3`) and `varN` identifiers.
 **There is no LICENSE file in this repository yet.** Before redistributing or accepting outside
 contributions, the maintainer needs to state the terms under which this code may be used, and how it
 relates to upstream LiteBans. `THIRD-PARTY.md` lists the Apache-2.0 components that are vendored with
-their file headers stripped and must carry attribution.
+their file headers stripped, and `NOTICE` is the per-component attribution checklist: it names each
+upstream project and license and marks every copyright line that still has to be copied from the
+upstream release. Nothing in this tree asserts a license it cannot support, and builds should not be
+treated as redistributable until that decision is made.

@@ -66,6 +66,12 @@ HARDCODED_PIN = re.compile(
 )
 HARDCODED_SOURCES = ["src/main/java/litebans/core/LiteBansCore.java"]
 
+# The same "<url>:<version>:<sha256>" form as config.yml, but as a Java string literal: the defaults
+# Config uses when sql.drivers / geoip.download.api is missing from the configuration.
+SOURCE_PIN = re.compile(r'(https://[^"\s]+?\.jar):([^:"]+):([0-9a-fA-F]{64})"')
+SOURCE_PIN_NO_VERSION = re.compile(r'(https://[^"\s]+?\.jar):([0-9a-fA-F]{64})"')
+SOURCE_ENTRY_SOURCES = ["src/main/java/litebans/config/Config.java"]
+
 
 def read_hardcoded_entries(paths):
     """Yields (url, version, checksum) for pins that are compiled into the plugin."""
@@ -78,6 +84,23 @@ def read_hardcoded_entries(paths):
             continue
         for match in HARDCODED_PIN.finditer(source):
             entries.append((match.group(1), match.group(2), match.group(3)))
+    return entries
+
+
+def read_source_entries(paths):
+    """Yields (url, version, checksum) for pins written as Java string literals."""
+    entries = []
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                source = handle.read()
+        except OSError:
+            continue
+        for match in SOURCE_PIN.finditer(source):
+            version = match.group(2)
+            entries.append((match.group(1).replace("{}", version), version, match.group(3)))
+        for match in SOURCE_PIN_NO_VERSION.finditer(source):
+            entries.append((match.group(1), None, match.group(2)))
     return entries
 
 
@@ -140,17 +163,26 @@ def main(argv):
         return 0
 
     entries = read_entries(CONFIG_PATH)
-    seen = {entry[0] for entry in entries}
-    for entry in read_hardcoded_entries(HARDCODED_SOURCES):
-        if entry[0] not in seen:
+    failures = []
+    checked = {entry[0]: entry[2] for entry in entries}
+
+    # The built-in defaults are only used when the configuration omits the key, which makes it easy
+    # for them to drift away from config.yml without anyone noticing. Verify them too, and complain
+    # when both spellings of the same URL disagree about the checksum.
+    for entry in read_hardcoded_entries(HARDCODED_SOURCES) + read_source_entries(SOURCE_ENTRY_SOURCES):
+        known = checked.get(entry[0])
+        if known is None:
+            checked[entry[0]] = entry[2]
             entries.append(entry)
-            seen.add(entry[0])
+        elif entry[2] is not None and known is not None and entry[2].lower() != known.lower():
+            failures.append("%s: config.yml and the built-in defaults disagree (%s vs %s)"
+                            % (entry[0].rsplit("/", 1)[-1], known.lower(), entry[2].lower()))
+            print("::error title=Pin drift::%s is pinned twice with different checksums" % entry[0])
 
     if not entries:
         print("::error title=config.yml::no runtime library URLs found")
         return 1
 
-    failures = []
     for url, version, checksum in entries:
         name = url.rsplit("/", 1)[-1]
         try:

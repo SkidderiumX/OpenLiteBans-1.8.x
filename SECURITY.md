@@ -16,9 +16,14 @@ type, and whether the affected code path is reachable from an unprivileged playe
 start.
 
 * Only **HTTPS** URLs are accepted; anything else is refused with an explicit error.
-* Downloads use a 15s connect timeout, a 30s read timeout and a 64 MB size cap, and are written to a
-  temporary file that is moved into place only after it completes, so an interrupted download can
-  never leave a truncated file behind.
+* Downloads use a 15s connect timeout, a 30s read timeout and a 64 MB size cap. Every transfer is
+  written to a unique temporary file that is always deleted afterwards, and the file is only moved
+  into place after the SHA-256 pin matched, so an interrupted or tampered download can never become
+  the jar the plugin loads.
+* An existing file is never replaced or deleted. A jar that no longer matches its pin is renamed to
+  `<name>.mismatch` and skipped, because the pin may be wrong and the jar may be the working one.
+* `.tar.gz` downloads (the GeoLite2 database) have a single named entry extracted; entry names are
+  never used as paths, so an archive cannot write outside the plugin's library folder.
 * The TLS **hostname verifier is the JVM default**. An earlier version of this code installed a
   `TrustAllHostnameVerifier` on the connection, which made the TLS handshake useless against an
   active attacker; do not reintroduce it.
@@ -28,31 +33,68 @@ start.
 
 ## Dependency pins shipped in `config.yml`
 
-These versions come from upstream LiteBans 2.19.0 and are old:
+These jars are downloaded and then **executed** inside the server process, so each entry is both a
+version and an integrity pin. This release replaces the set that upstream 2.19.0 shipped. Two of the
+old entries could not be loaded at all by the JVM this plugin targets, and the rest were chosen for
+known vulnerabilities:
 
-| Artifact | Pinned version | Note |
-|---|---|---|
-| `com.h2database:h2` | 1.4.197 | in the affected range for the JNDI/`INIT` remote-code-execution class of bugs (CVE-2021-42392 / CVE-2022-23221); this is the **default** driver |
-| `org.xerial:sqlite-jdbc` | 3.8.11.1 | 2015; only used for importing from SQLite |
-| `mysql:mysql-connector-java` | 8.0.29 | consider `com.mysql:mysql-connector-j` |
-| `org.postgresql:postgresql` | 42.4.0 | below the 42.7.x SQL-injection fix (CVE-2024-1597) |
-| `com.fasterxml.jackson.core:jackson-databind` | 2.4.3 | pulled in by geoip2 2.1.0; that is a long-CVE line |
-| `com.maxmind.db:maxmind-db` | 1.0.0 | pulled in by geoip2 2.1.0 |
+| Artifact | 2.19.0 | this release | why |
+|---|---|---|---|
+| `com.h2database:h2` | 1.4.197 | **1.4.200** | 1.4.197 ships Java 9 class files, so the **default** database driver failed with `UnsupportedClassVersionError` on a Java 8 server. 1.4.200 is the newest 1.4.x patch release and keeps the same database format. |
+| `org.mariadb.jdbc:mariadb-java-client` | 3.1.2 | **2.7.12** | 3.x is compiled for Java 11 and cannot be loaded by a Java 8 server. 2.7.x is the last line that runs on Java 8, so this is a deliberate step *down* in major version to keep the driver usable. |
+| `org.postgresql:postgresql` | 42.4.0 | **42.7.15** | CVE-2024-1597 (SQL injection through `PreferQueryMode=SIMPLE`) is fixed in 42.7.2; 42.7.x is the Java 8 line. |
+| `org.xerial:sqlite-jdbc` | 3.8.11.1 | **3.46.1.3** | 3.8.11.1 bundles a 2015 SQLite build; this driver is only used to import from SQLite. |
+| `mysql:mysql-connector-java` | 8.0.29 | 8.0.29 (unchanged) | Already Java 8 bytecode and not affected by the CVEs above. The coordinate was renamed to `com.mysql:mysql-connector-j` in 8.0.31; adopting it is a separate, testable change (procedure below). |
+| `com.maxmind.geoip2:geoip2` | 2.1.0 | **2.17.0** | 3.0.0+ requires Java 11; 2.17.0 is the newest release that runs on Java 8. |
+| `com.maxmind.db:maxmind-db` | 1.0.0 | **2.1.0** | The reader version required by geoip2 2.17.0. |
+| `jackson-databind` / `-core` / `-annotations` | 2.4.3 | **2.18.2** | 2.4.3 sits inside the polymorphic-deserialization CVE line that geoip2 2.1.0 dragged in; 2.18.x is the newest line that still supports Java 8. |
+| `org.yaml:snakeyaml` | 2.4 (hardcoded) | 2.4 (unchanged) | Java 8 compatible and current. |
 
-They were **not** bumped in this pass because the pins only matter together with their checksums,
-and a wrong checksum breaks startup for every server that uses the driver. Bumping a pin requires:
+**How these values were established.** CI (`.github/scripts/verify_libraries.py`) downloads every
+pinned URL from Maven Central on every build, compares its SHA-256 with the pin, and inspects the
+class file level of every entry a Java 8 JVM would load. `META-INF/versions/**` and
+`module-info.class` are ignored: all of these jars are multi-release, and a Java 8 runtime never
+reads those entries. The checksums in `config.yml` are the hashes of exactly those artifacts; no
+value was copied from memory or guessed.
 
-1. Pick the target version and download the jar from a trusted mirror on a machine you trust.
-2. `sha256sum <jar>` and compare it with the value published by the upstream project's release
-   metadata (Maven Central publishes `.sha256` files next to each artifact).
-3. Update `sql.drivers` / `geoip.download.api` in `config.yml` with `version` and `checksum`.
-4. Start a server against a **copy** of a real database (the H2 2.x upgrade is not a drop-in
-   replacement; it rewrites the database file) and verify `/litebans`, `/banlist` and a restart.
-5. Add a line to `CHANGELOG.md` describing the bump.
+**What is *not* established.** No live server or database was used to validate this release: the H2,
+MariaDB, MySQL and PostgreSQL code paths, the GeoIP lookup and the Bukkit integration are covered by
+unit tests and CI only. Specifically:
 
-The vendored GeoIP stack (`geoip2` 2.1.0 + `maxmind-db` 1.0.0 + jackson 2.4.3) can only be moved
-forward as a set, because `GeoIp` resolves the reader reflectively
-(`DatabaseReader$Builder`, `country`, `getCountry`, `getName`).
+* H2 1.4.197 → 1.4.200 is a patch release with an unchanged file format, so existing databases open
+  as before; this is an argument from the H2 release notes, not something that was tested here.
+* H2 **2.x is not adopted**: it rewrites the database file on first open and cannot read a 1.4.x
+  database without an export/import step. That is a migration project, not a pin bump.
+* geoip2 2.17.0 is still driven reflectively (`DatabaseReader$Builder`, `country`, `getCountry`,
+  `getName`). Those members exist in 2.17.0 (checked against the tag), and the plugin keeps a
+  fallback path, but a lookup against a real `GeoLite2-Country.mmdb` was not executed here.
+* MariaDB Connector/J 2.7.12 speaks the same protocol and accepts the same `sslMode` values
+  (`disable`, `trust`, `verify-ca`, `verify-full`) as the 3.x line, but no MariaDB server was tested.
+
+### Existing installations
+
+`config.yml` is never rewritten on upgrade, so an existing server keeps the old pins and keeps
+downloading the old jars. `LibraryPins` logs a warning for every such entry that names the
+replacement and tells you to delete the old jar from `plugins/LiteBans/lib/` after updating the line —
+the plugin deliberately does not edit your configuration. Two of the old entries cannot load on Java
+8, so servers that never update their `config.yml` will keep failing to start under MariaDB or H2.
+
+### Bumping a pin
+
+1. Get the artifact URL (Maven Central: `https://repo1.maven.org/maven2/<group path>/<artifact>/<version>/<artifact>-<version>.jar`).
+2. Compute the pin and the bytecode level from the artifact itself:
+   ```bash
+   python3 .github/scripts/verify_libraries.py --urls <url>
+   # -> java=52 sha256=...
+   ```
+   `java=52` means Java 8. Anything above 52 is rejected by a Java 8 server even when the jar
+   loads fine on your development machine.
+3. Replace the whole `sql.drivers` / `geoip.download.api` entry, keeping the `version` and checksum
+   together. A version without a checksum silently disables verification.
+4. Delete the previously downloaded jar from `plugins/LiteBans/lib/` — it is never overwritten.
+5. Start a server against a **copy** of a real database and verify `/litebans`, `/banlist`, an
+   alt lookup and a restart.
+6. Add a line to `CHANGELOG.md`.
 
 ## Authentication and data at rest
 

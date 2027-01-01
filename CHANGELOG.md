@@ -45,6 +45,28 @@
 - Removed the dead update checker (it could never run), `UpdateUrl`, `JarTimestamp`, `JarTimeHelper`
   and the `/dev/null`-based cleanup task. `update_check` is documented as a no-op in this port.
 
+### Changed (database connection)
+- `sql.tls` chooses transport security per driver and is translated into the property the driver
+  actually understands: MySQL/MariaDB `sslMode`, PostgreSQL `sslmode`. A TLS property written by hand
+  in `sql.options` is never overwritten, and a configuration without `sql.tls` behaves as before.
+- The JDBC URL is now built per driver (`SqlConnectionUrl`). `sql.options` is only appended to the URL
+  of the chosen driver: the old default `useSSL=true&serverTimezone=UTC` was passed to H2 as part of
+  the *database path*, which created a fresh, empty database on every start (`litebans;useSSL=true...`).
+  MySQL-only properties are reported and dropped for H2/SQLite instead of silently changing the path.
+
+### Fixed (runtime libraries)
+- The shipped pins could not be loaded by a Java 8 server: H2 1.4.197 contains Java 9 class files and
+  MariaDB Connector/J 3.1.2 contains Java 11 class files, so both failed with
+  `UnsupportedClassVersionError`. H2 is now 1.4.200 (same file format) and MariaDB Connector/J 2.7.12
+  (the last line that runs on Java 8). PostgreSQL JDBC moves to 42.7.15 (CVE-2024-1597), sqlite-jdbc
+  to 3.46.1.3, and the GeoIP stack from geoip2 2.1.0/jackson 2.4.3 to geoip2 2.17.0 with Jackson
+  2.18.2. Every new checksum was taken from the artifact CI downloaded from Maven Central.
+  `SECURITY.md` records the review, what was and was not verified, and the bump procedure.
+- `config.yml` and the built-in defaults in `Config` had drifted apart; CI now fails when the same URL
+  is pinned twice with different checksums.
+- `LibraryPins` warns about every `sql.drivers` / `geoip.download.api` entry this release replaced,
+  including the MariaDB 3.x driver that cannot load on Java 8, without rewriting the configuration.
+
 ### Added
 - JUnit 5 test suite (wildcard matching, duration parsing including fractions, version parsing) and a
   GitHub Actions workflow that builds, tests, validates the Gradle wrapper, publishes the plugin jar
@@ -58,10 +80,13 @@
   that documents the build, the runtime downloads, configuration and troubleshooting.
 
 ### Known issues (not addressed here)
-- The pinned runtime dependencies are old (H2 1.4.197, sqlite-jdbc 3.8.11.1, pgjdbc 42.4.0,
-  jackson-databind 2.4.3). See `SECURITY.md` for why bumping them needs checksum verification and a
-  database migration.
-- No `LICENSE` file yet; see `README.md` (Provenance and licensing) and `THIRD-PARTY.md`.
+- H2 is still on the 1.4.x line: H2 2.x rewrites the database file on first open and cannot read a
+  1.4.x database without an export/import step, so moving to it is a migration project.
+- `mysql:mysql-connector-java` stays at 8.0.29 (Java 8 bytecode, no known CVE in that version). The
+  coordinate was renamed to `com.mysql:mysql-connector-j`; adopting it is a separate change.
+- No live Spigot server, database or GeoIP lookup was exercised while preparing this release; the
+  claims are backed by unit tests, CI checks on the real jars, and reading the upstream sources.
+- No `LICENSE` file yet; see `README.md` (Provenance and licensing), `NOTICE` and `THIRD-PARTY.md`.
 - Large parts of `BanCommand`, `SqlStorage` and `SyncManager` remain decompiler output with
   `$VF`/`cast-fix` markers and 10+ levels of nesting; CI only prevents that from getting worse.
 - Module discovery still scans the plugin jar and instantiates modules reflectively

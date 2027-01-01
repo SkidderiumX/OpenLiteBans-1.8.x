@@ -13,9 +13,15 @@ currently missing from the tree.
 | `src/main/java/litebans/lib/json/**` | JSON parser/objects (json.org style) | MIT-style |
 | `src/main/java/litebans/lib/kotlin/**` | Kotlin standard library subset | Apache-2.0 |
 
-**Action required:** add a `NOTICE` (or restore the per-file headers) with the upstream copyright
-lines and license texts, and add a `LICENSE` for this project itself. Apache-2.0 in particular
-requires that recipients are given a copy of the license and that notices are preserved.
+**Action required:** restore the per-file headers (or ship the upstream `LICENSE`/`NOTICE` texts)
+with the upstream copyright lines, and add a `LICENSE` for this project itself. Apache-2.0 in
+particular requires that recipients are given a copy of the license and that notices are preserved.
+
+`NOTICE` in the repository root is the working checklist: it lists every component, its upstream URL
+and license, and marks each copyright line as "to be restored from upstream". The lines were **not**
+reconstructed from memory — a guessed copyright holder is not attribution. Filling them in from the
+upstream releases, and deciding the license of this port, are maintainer decisions that block
+redistribution; nothing in this tree pretends otherwise.
 
 ## Binary and non-code assets
 
@@ -28,5 +34,7 @@ requires that recipients are given a copy of the license and that notices are pr
 
 The plugin downloads JDBC drivers, SnakeYAML, the MaxMind GeoIP2 libraries and the GeoLite2 Country
 database at first start, with checksums pinned in `config.yml`. Those artifacts are not distributed
-with this repository; see `SECURITY.md` for the current pins and the upgrade procedure. The GeoLite2
+with this repository; `SECURITY.md` documents the current pins (and why each one was chosen),
+`NOTICE` lists their licenses and the GeoLite2 attribution requirement, and `.github/scripts/verify_libraries.py`
+re-checks every pin against Maven Central on every build. The GeoLite2
 database is subject to MaxMind's own license (including its attribution requirements).
