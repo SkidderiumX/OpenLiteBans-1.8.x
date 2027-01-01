@@ -68,6 +68,11 @@ Common build problems:
 
 Run the tests with `./gradlew test` (see `CONTRIBUTING.md` for what is covered).
 
+Every push and pull request is built and tested by GitHub Actions
+(`.github/workflows/build.yml`): it validates the Gradle wrapper, enforces the pinned Gradle
+distribution checksum, runs the tests, checks that no new decompiler artifacts were introduced,
+verifies the contents of the produced jar and attaches it to the run as `litebans-jar`.
+
 ---
 
 ## First start: things that reach the internet

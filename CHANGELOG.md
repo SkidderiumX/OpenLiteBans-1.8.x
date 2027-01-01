@@ -49,6 +49,8 @@
 - JUnit 5 test suite (wildcard matching, duration parsing including fractions, version parsing) and a
   GitHub Actions workflow that builds, tests, validates the Gradle wrapper, publishes the plugin jar
   and rejects new decompiler artifacts.
+- The Gradle distribution is pinned with `distributionSha256Sum`, and CI verifies the produced jar
+  (expanded plugin version, no proxy/Fabric sources, generated build constants present).
 - `gradlew` is now executable in the repository (it was committed as mode 100644, so `./gradlew`
   failed with "Permission denied" on every fresh Linux/macOS clone).
 - `SECURITY.md` (download/integrity model, dependency pins and bump procedure, trust boundaries),
