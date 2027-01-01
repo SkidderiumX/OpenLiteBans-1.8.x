@@ -54,6 +54,30 @@ an integration test against H2 rather than relying on a manual run against a pro
 * Anything that runs a command, sends a message or kicks a player must be on the primary thread
   (`BukkitSender` shows the pattern).
 
+## Landmines in this tree
+
+A few things look like ordinary Java but are not. They have cost real debugging time:
+
+* **The relocated Kotlin runtime cannot parse decimals.** `litebans.lib.kotlin` is a copy of the
+  Kotlin stdlib under `litebans.lib`, and its `String.toDoubleOrNull()` (`StringsKt.getDouble`)
+  rejects any number containing a decimal point: `"1.5"` is reported as not-a-number. Use
+  `DurationParser.parseDoubleOrNull` (which uses `Double.parseDouble`) for anything that can be
+  fractional, and note that `"1.5d"` used to silently become a *permanent* punishment because of
+  this.
+* **`java` is shadowed in `build.gradle.kts`.** `java.time.Instant` resolves `java` to the `java { }`
+  extension, not the JDK package (the build script fails to compile with "Unresolved reference
+  'time'"). Import JDK classes at the top of the script instead.
+* **`litebans.util.Unused1` is not unused.** It is the lookup class for the `reset(AtomicLong)`
+  method handle in `ResetCounterFunction`, so deleting it breaks that class.
+* **`litebans.util.Unreachable`** exists to satisfy javac where the decompiled flow analysis proves a
+  branch cannot be reached. Prefer restructuring the method to adding call sites.
+* **`PlatformDetector.isFlag2/3/4`** are capability probes, not feature flags: chat components
+  available, Folia detected (no primary thread), `AsyncPlayerPreLoginEvent#kickMessage` available.
+  Several scheduling paths depend on them.
+* **Modules are discovered by reflecting over the plugin jar** (`ClassLoadDiagnostics`), so a new
+  class in a module package can be instantiated or ignored depending on its supertype. Check how
+  `LiteBansLifecycle` builds its module list before adding one.
+
 ## Commit messages
 
 Explain *why*, not just what. If a change is behaviour-visible (a default, a permission node, a

@@ -24,6 +24,9 @@
 - `GeoIpDownloader` warns about an outdated configured checksum instead of silently replacing it.
 - `BukkitSender#dispatchCommand` and command execution from async database callbacks are handed back
   to the primary thread (matching `kick()`).
+- Fractional durations (`1.5d`, `0.5h`) silently became *permanent* punishments: the relocated
+  Kotlin runtime's `toDoubleOrNull` rejects numbers with a decimal point, so the parse fell through
+  to the caller's default. Durations are now parsed with `Double.parseDouble`.
 - `/checkwarn` and `/warnlist` required permissions that `plugin.yml` never declared, so staff could
   not run them with a permission plugin.
 - `/warnlist` printed the wrong usage, and `/warnings` listed two real commands as its own aliases.
@@ -43,8 +46,11 @@
   and the `/dev/null`-based cleanup task. `update_check` is documented as a no-op in this port.
 
 ### Added
-- JUnit 5 test suite (wildcard matching, duration parsing, version parsing) and a GitHub Actions
-  workflow that builds, tests, validates the Gradle wrapper and rejects new decompiler artifacts.
+- JUnit 5 test suite (wildcard matching, duration parsing including fractions, version parsing) and a
+  GitHub Actions workflow that builds, tests, validates the Gradle wrapper, publishes the plugin jar
+  and rejects new decompiler artifacts.
+- `gradlew` is now executable in the repository (it was committed as mode 100644, so `./gradlew`
+  failed with "Permission denied" on every fresh Linux/macOS clone).
 - `SECURITY.md` (download/integrity model, dependency pins and bump procedure, trust boundaries),
   `THIRD-PARTY.md` (vendored components and required attribution), `CONTRIBUTING.md`, and a README
   that documents the build, the runtime downloads, configuration and troubleshooting.

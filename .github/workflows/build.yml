@@ -32,29 +32,29 @@ jobs:
       - name: Build and run tests
         run: |
           set -o pipefail
-          ./gradlew build --no-daemon --console=plain --stacktrace 2>&1 | tee gradle-build.log
+          ./gradlew build --no-daemon --console=plain --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
 
       # Surfaces compiler/test failures as check annotations, which is the only part of the log that
       # some CI viewers and the GitHub API expose reliably.
       - name: Report build errors
         if: failure()
         run: |
-          grep -E '^(e: |.*error: |.*Execution failed|FAILURE:)' gradle-build.log | head -40 | while IFS= read -r line; do
+          grep -E '^(e: |.*error: |.*Execution failed|FAILURE:)' "$RUNNER_TEMP/gradle-build.log" | head -40 | while IFS= read -r line; do
             echo "::error title=Gradle::$line"
           done
           exit 1
 
-      - name: Show Gradle log tail
-        if: always()
+      - name: Show Gradle log
+        if: failure()
         run: |
-          if [ -f gradle-build.log ]; then
-            echo "::notice title=Gradle log head::$(head -45 gradle-build.log | tr '\n' '|' | tr '%' '#')"
-            echo "::notice title=Gradle log tail::$(tail -12 gradle-build.log | tr '\n' '|' | tr '%' '#')"
+          if [ -f "$RUNNER_TEMP/gradle-build.log" ]; then
+            echo "::notice title=Gradle log head::$(head -45 "$RUNNER_TEMP/gradle-build.log" | tr '\n' '|' | tr '%' '#')"
+            echo "::notice title=Gradle log tail::$(tail -12 "$RUNNER_TEMP/gradle-build.log" | tr '\n' '|' | tr '%' '#')"
             if ls build/test-results/test/*.xml >/dev/null 2>&1; then
               report=$(grep -h -A4 '<failure' build/test-results/test/*.xml | head -24 | tr '\n' '|' | tr '%' '#')
               echo "::notice title=Test report::$report"
             fi
-            failures=$(grep -n -E 'FAILED|AssertionFailedError|expected:|Test >' gradle-build.log | head -40 | tr '\n' '|' | tr '%' '#')
+            failures=$(grep -n -E 'FAILED|AssertionFailedError|expected:|Test >' "$RUNNER_TEMP/gradle-build.log" | head -40 | tr '\n' '|' | tr '%' '#')
             if [ -n "$failures" ]; then
               echo "::notice title=Test failures::$failures"
             fi
@@ -80,15 +80,9 @@ jobs:
             exit 1
           fi
 
-      - name: Locate build output
-        if: always()
-        run: |
-          echo "::notice title=Build output::$(ls -R build 2>/dev/null | head -40 | tr '\n' ' ')"
-          echo "::notice title=Jars::$(find build -name '*.jar' -printf '%p (%s bytes) ' 2>/dev/null)"
-
       - name: Upload plugin jar
         uses: actions/upload-artifact@v4
         with:
           name: litebans-jar
           path: build/libs/*.jar
-          if-no-files-found: warn
+          if-no-files-found: error
