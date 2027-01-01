@@ -1,6 +1,8 @@
 package litebans.geoip;
 
 import java.io.File;
+import java.net.MalformedURLException;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Logger;
@@ -127,16 +129,21 @@ public final class GeoIpDownloader implements Runnable {
 
    /** @return the file name a download URL ends with, or {@code fallback} when the URL has no path. */
    public static String fileNameOf(String url, String fallback) {
-      String withoutQuery = url;
-      int query = withoutQuery.indexOf('?');
-      if (query >= 0) {
-         withoutQuery = withoutQuery.substring(0, query);
+      if (url == null) {
+         return fallback;
       }
 
-      int lastSlash = withoutQuery.lastIndexOf('/');
-      String name = lastSlash >= 0 && lastSlash < withoutQuery.length() - 1 ? withoutQuery.substring(lastSlash + 1) : fallback;
-      // A URL such as "https://example.com" has no file name at all: keeping "example.com" would create
-      // a jar with that name and download it again on every start.
-      return name.isEmpty() || name.indexOf('.') < 0 ? fallback : name;
+      String path;
+      try {
+         // The path, not the raw string: a host such as "example.com" is not a file name, and a query
+         // string (the MaxMind download uses one) is not part of the name either.
+         path = new URL(url.trim()).getPath();
+      } catch (MalformedURLException var5) {
+         return fallback;
+      }
+
+      int lastSlash = path.lastIndexOf('/');
+      String name = lastSlash >= 0 && lastSlash < path.length() - 1 ? path.substring(lastSlash + 1) : fallback;
+      return name.isEmpty() ? fallback : name;
    }
 }
