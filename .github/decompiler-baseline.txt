@@ -1,0 +1,5 @@
+# Decompiler artifacts present in src/main/java when this file was last updated.
+# The CI job in build.yml fails if either number grows. Lower these values whenever you clean up
+# a file (see CONTRIBUTING.md).
+vf=37
+cast_fix=43
