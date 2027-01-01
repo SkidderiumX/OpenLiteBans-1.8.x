@@ -135,6 +135,8 @@ public final class GeoIpDownloader implements Runnable {
 
       int lastSlash = withoutQuery.lastIndexOf('/');
       String name = lastSlash >= 0 && lastSlash < withoutQuery.length() - 1 ? withoutQuery.substring(lastSlash + 1) : fallback;
-      return name.isEmpty() ? fallback : name;
+      // A URL such as "https://example.com" has no file name at all: keeping "example.com" would create
+      // a jar with that name and download it again on every start.
+      return name.isEmpty() || name.indexOf('.') < 0 ? fallback : name;
    }
 }
