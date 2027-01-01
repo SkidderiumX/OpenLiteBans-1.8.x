@@ -32,7 +32,7 @@ jobs:
       - name: Build and run tests
         run: |
           set -o pipefail
-          ./gradlew build --no-daemon --console=plain --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+          ./gradlew clean build --no-daemon --console=plain --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
 
       # Surfaces compiler/test failures as check annotations, which is the only part of the log that
       # some CI viewers and the GitHub API expose reliably.
@@ -106,6 +106,64 @@ jobs:
           if ! unzip -l "$jar" | grep -q 'litebans/update/BuildConstants.class'; then
             echo "::error title=jar contents::the generated BuildConstants class is missing"; exit 1
           fi
+
+          # Build metadata is generated on every build, so its presence and shape are checkable.
+          build_info=$(unzip -p "$jar" litebans-build.properties || true)
+          echo "build properties: $build_info"
+          if ! echo "$build_info" | grep -qE '^buildTime=[0-9]{4}-[0-9]{2}-[0-9]{2}@[0-9]{2}:[0-9]{2}:[0-9]{2}$'; then
+            echo "::error title=jar contents::litebans-build.properties is missing or malformed"; exit 1
+          fi
+
+          # Nothing that is downloaded at runtime may be bundled: the jar is not redistributing
+          # third-party binaries, and a stale copy would shadow the pinned download.
+          bundled=$(unzip -l "$jar" | grep -cE '\.mmdb$|[^ /]\.jar$' || true)
+          if [ "$bundled" -ne 0 ]; then
+            echo "::error title=jar contents::$bundled downloaded-at-runtime artefact(s) are bundled in the jar"; exit 1
+          fi
+
+          if unzip -l "$jar" | grep -qE 'litebans/[^ ]*Test\.class$'; then
+            echo "::error title=jar contents::test classes leaked into the plugin jar"; exit 1
+          fi
+
+      # The build timestamp must describe *this* build. A timestamp captured while Gradle configures
+      # the build is stored in the configuration cache and replayed, which is why the task reads the
+      # clock in its action instead. Two builds in a row prove it, and they also prove that the
+      # configuration cache keeps working (it is enabled in gradle.properties).
+      - name: Verify the build timestamp is regenerated
+        run: |
+          jar=$(ls build/libs/*.jar | head -1)
+          first=$(unzip -p "$jar" litebans-build.properties | sed -n 's/^buildTime=//p')
+          echo "first build:  $first"
+          if [ -z "$first" ]; then
+            echo "::error title=Build timestamp::the first build produced no timestamp"; exit 1
+          fi
+
+          sleep 2
+          ./gradlew build --no-daemon --console=plain --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-rebuild.log"
+          second=$(unzip -p "$jar" litebans-build.properties | sed -n 's/^buildTime=//p')
+          echo "second build: $second"
+
+          if [ "$first" = "$second" ]; then
+            echo "::error title=Build timestamp::the second build reused the timestamp of the first ($first)"; exit 1
+          fi
+          if [[ "$second" < "$first" ]]; then
+            echo "::error title=Build timestamp::the second timestamp ($second) is older than the first ($first)"; exit 1
+          fi
+          if ! grep -q 'Configuration cache entry reused' "$RUNNER_TEMP/gradle-rebuild.log"; then
+            echo "::warning title=Configuration cache::the second build did not reuse the configuration cache"
+          fi
+
+      # Generated sources live in build/ and must stay there: a generated file that shows up in the
+      # checkout is one that will be committed by accident, and a test that writes next to the sources
+      # is a test that touches the developer's tree.
+      - name: Verify the build left the checkout clean
+        run: |
+          changes=$(git status --porcelain)
+          if [ -n "$changes" ]; then
+            echo "$changes" | head -20
+            echo "::error title=Generated files::the build changed tracked files or left untracked files behind"; exit 1
+          fi
+          echo "Checkout is unchanged by the build."
 
       # The plugin downloads its JDBC driver and the GeoIP stack at first start and loads them as
       # code, so every pin in config.yml is checked against Maven Central on every build.

@@ -118,8 +118,11 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
     doLast {
         val directory = outputDir.get().asFile
         directory.mkdirs()
+        // Read at execution time, never at configuration time: a value captured while the build is
+        // configured would be stored in the configuration cache and replayed on the next build, which
+        // is exactly the stale-timestamp bug this replaces.
         val buildTime = DateTimeFormatter
-            .ofPattern("yyyy-MM-dd@HH:mm")
+            .ofPattern("yyyy-MM-dd@HH:mm:ss")
             .withZone(ZoneOffset.UTC)
             .format(Instant.now())
         directory.resolve("litebans-build.properties").writeText("buildTime=$buildTime\n")
