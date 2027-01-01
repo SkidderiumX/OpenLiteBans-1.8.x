@@ -80,6 +80,33 @@ jobs:
             exit 1
           fi
 
+      # The jar is the deliverable, so its contents are checked rather than assumed: the version token
+      # must be expanded, the proxy/fabric sources must stay out, and the generated build constants
+      # must be present.
+      - name: Verify jar contents
+        run: |
+          jar=$(ls build/libs/*.jar | head -1)
+          echo "Inspecting $jar"
+          unzip -p "$jar" plugin.yml | head -8
+          plugin_yml=$(unzip -p "$jar" plugin.yml)
+
+          if echo "$plugin_yml" | grep -qF '${version}'; then
+            echo "::error title=plugin.yml::the version token was not expanded"; exit 1
+          fi
+          expected_version=$(sed -n 's/^version=//p' gradle.properties)
+          if ! echo "$plugin_yml" | grep -q "version: .*$expected_version"; then
+            echo "::error title=plugin.yml::jar version does not match gradle.properties ($expected_version)"; exit 1
+          fi
+
+          leaked=$(unzip -l "$jar" | grep -cE 'BungeePlugin|VelocityPlugin|FabricPlugin|litebans/mixin/|litebans/platform/(bungee|velocity|fabric)/' || true)
+          if [ "$leaked" -ne 0 ]; then
+            echo "::error title=jar contents::$leaked proxy/fabric classes leaked into the Spigot jar"; exit 1
+          fi
+
+          if ! unzip -l "$jar" | grep -q 'litebans/update/BuildConstants.class'; then
+            echo "::error title=jar contents::the generated BuildConstants class is missing"; exit 1
+          fi
+
       - name: Upload plugin jar
         uses: actions/upload-artifact@v4
         with:
