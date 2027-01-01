@@ -297,9 +297,9 @@ geoip:
       # loaded as code, so keep the pins and only replace a line as a whole (SECURITY.md documents how
       # to compute the new value).
       - https://repo1.maven.org/maven2/com/maxmind/geoip2/geoip2/2.17.0/geoip2-2.17.0.jar:aef858fc64d5fee65be249780ea18eb3eac0a29791b4c7de0515326bc5031fc0
-      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.16.2/jackson-annotations-2.16.2.jar:d1cdd269ebaa753d1842933194e17d61958f058952d63e03dbfb3d1d78a6926e
-      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.16.2/jackson-core-2.16.2.jar:4f43e2f1430b2d2413e8e5a3d79138e57e891d6a961b18c28ac90859639d8664
-      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.16.2/jackson-databind-2.16.2.jar:53b6025d98c357068296e4b134242443a248c2c582800879f1c4ea93b54bafa6
+      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.18.2/jackson-annotations-2.18.2.jar:581bd61000ef7648943f781ca05689e56d03f6052748365a8e2b3a9b5d3fa32f
+      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.18.2/jackson-core-2.18.2.jar:d8054ae7c0d1c2d2f55d28e46026ebe5892881f3fab5f439233184381c3b4a1f
+      - https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.18.2/jackson-databind-2.18.2.jar:4b364e6850dc89172fcf1d4dd26b8ff5488eda44ff4657e22dd265203dd5ab3c
       - https://repo1.maven.org/maven2/com/maxmind/db/maxmind-db/2.1.0/maxmind-db-2.1.0.jar:04a7281ddb9f96ab9eacacbe35bb4c8583a8369973d8883acf5faae91f851572
 
 security:

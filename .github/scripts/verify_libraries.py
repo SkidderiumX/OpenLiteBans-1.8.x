@@ -8,8 +8,11 @@ the URL the plugin itself would use and checks it:
 
   * the SHA-256 matches the pinned value (a mismatch fails the build),
   * the artifact still exists (a 404 fails the build),
-  * every class in the jar is Java 8 bytecode (class file major version <= 52), because the plugin
-    runs on Java 8 servers even though it is built with JDK 17.
+  * every class a Java 8 JVM would load is Java 8 bytecode (class file major version <= 52), because
+    the plugin runs on Java 8 servers even though it is built with JDK 17.
+
+Pinned jars that are hardcoded in the source instead of config.yml (SnakeYAML, which has to be
+available before the configuration can be read) are checked the same way.
 
 Entries without a pinned checksum are reported as warnings: the plugin supports them, but the shipped
 configuration should never contain one.
@@ -53,6 +56,28 @@ def read_entries(path):
                 else:
                     version = tokens[0]
             entries.append((url.replace("{}", version or ""), version, checksum))
+    return entries
+
+
+# DriverLibrary entries in the sources: "url", "version", "sha256". SnakeYAML is loaded before the
+# configuration file can be read, so its pin lives in code rather than in config.yml.
+HARDCODED_PIN = re.compile(
+    r'"(https://repo1\.maven\.org/\S+?\.jar)"\s*,\s*"([^"]+)"\s*,\s*"([0-9a-fA-F]{64})"'
+)
+HARDCODED_SOURCES = ["src/main/java/litebans/core/LiteBansCore.java"]
+
+
+def read_hardcoded_entries(paths):
+    """Yields (url, version, checksum) for pins that are compiled into the plugin."""
+    entries = []
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                source = handle.read()
+        except OSError:
+            continue
+        for match in HARDCODED_PIN.finditer(source):
+            entries.append((match.group(1), match.group(2), match.group(3)))
     return entries
 
 
@@ -115,6 +140,12 @@ def main(argv):
         return 0
 
     entries = read_entries(CONFIG_PATH)
+    seen = {entry[0] for entry in entries}
+    for entry in read_hardcoded_entries(HARDCODED_SOURCES):
+        if entry[0] not in seen:
+            entries.append(entry)
+            seen.add(entry[0])
+
     if not entries:
         print("::error title=config.yml::no runtime library URLs found")
         return 1

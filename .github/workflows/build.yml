@@ -109,13 +109,6 @@ jobs:
 
       # The plugin downloads its JDBC driver and the GeoIP stack at first start and loads them as
       # code, so every pin in config.yml is checked against Maven Central on every build.
-      - name: Discovery
-        run: |
-          python3 .github/scripts/verify_libraries.py --urls \
-            https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.18.2/jackson-databind-2.18.2.jar \
-            https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.18.2/jackson-core-2.18.2.jar \
-            https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.18.2/jackson-annotations-2.18.2.jar
-
       - name: Verify pinned runtime libraries
         run: |
           python3 .github/scripts/verify_libraries.py
