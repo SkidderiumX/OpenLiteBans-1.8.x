@@ -62,19 +62,39 @@ def download(url):
         return response.read()
 
 
-def java_version_of(data):
-    """The highest class file major version in the jar, or None when it contains no classes."""
-    highest = None
+def loaded_classes(data):
+    """Yields (entry name, class file major version) for the classes a Java 8 JVM would load.
+
+    Multi-release jars (H2, pgjdbc, Jackson and SnakeYAML all ship as one) keep the Java 9+ copies of
+    their classes under META-INF/versions/, and a Java 8 runtime never looks there, so those entries
+    say nothing about compatibility. A module-info.class is a Java 9 module descriptor: it is inert
+    on Java 8 and is routinely compiled for a newer release even in libraries that support Java 8.
+    """
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        for name in archive.namelist():
+        for entry in archive.infolist():
+            name = entry.filename
             if not name.endswith(".class"):
                 continue
-            header = archive.read(name)[:8]
+            if name.startswith("META-INF/"):
+                continue
+            if name.rsplit("/", 1)[-1] == "module-info.class":
+                continue
+            with archive.open(entry) as handle:
+                header = handle.read(8)
             if len(header) < 8:
                 continue
-            major = int.from_bytes(header[6:8], "big")
-            highest = major if highest is None else max(highest, major)
-    return highest
+            yield name, int.from_bytes(header[6:8], "big")
+
+
+def java_level(data):
+    """Returns (highest loaded class file major version, up to three offending entry names)."""
+    highest = None
+    offenders = []
+    for name, major in loaded_classes(data):
+        highest = major if highest is None else max(highest, major)
+        if major > JAVA_8 and len(offenders) < 3:
+            offenders.append("%s (version %s)" % (name, major))
+    return highest, offenders
 
 
 def main(argv):
@@ -87,8 +107,9 @@ def main(argv):
             except Exception as error:
                 print("FAILED %s -> %s" % (url, error))
                 continue
-            major = java_version_of(data)
-            print("%s java=%s sha256=%s" % (url, major, hashlib.sha256(data).hexdigest()))
+            major, offenders = java_level(data)
+            print("%s java=%s sha256=%s offenders=%s"
+                  % (url, major, hashlib.sha256(data).hexdigest(), offenders))
             print("::notice title=Candidate pin::%s sha256=%s java=%s"
                   % (url.rsplit("/", 1)[-1], hashlib.sha256(data).hexdigest(), major))
         return 0
@@ -113,13 +134,13 @@ def main(argv):
             continue
 
         actual = hashlib.sha256(data).hexdigest()
-        major = java_version_of(data)
+        major, offenders = java_level(data)
         java = "java8" if major is not None and major <= JAVA_8 else "java%s" % (major - 44 if major else "?")
 
         if major is not None and major > JAVA_8:
-            failures.append("%s: class file version %s is not Java 8" % (name, major))
-            print("::error title=Java 8 compatibility::%s contains class files for Java %s, the plugin runs on Java 8"
-                  % (name, major - 44))
+            failures.append("%s: %s" % (name, ", ".join(offenders)))
+            print("::error title=Java 8 compatibility::%s needs Java %s (%s); the plugin runs on Java 8"
+                  % (name, major - 44, ", ".join(offenders)))
 
         if checksum is None:
             print("::warning title=Unpinned library::%s has no SHA-256 pin (sha256=%s)" % (name, actual))

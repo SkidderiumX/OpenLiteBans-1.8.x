@@ -40,13 +40,26 @@ class LibraryPinsTest {
    }
 
    @Test
+   @DisplayName("a MariaDB driver that cannot be loaded by Java 8 is reported")
+   void reportsJava11MariadbDriver() {
+      List<String> warnings = LibraryPins.checkDrivers(
+         new String[]{"https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/3.5.11/mariadb-java-client-3.5.11.jar:aa"}
+      );
+
+      assertEquals(1, warnings.size(), warnings.toString());
+      assertTrue(warnings.get(0).contains("Java 11"), warnings.get(0));
+      assertTrue(warnings.get(0).contains("2.7.12"), warnings.get(0));
+   }
+
+   @Test
    @DisplayName("the driver pins this version ships are not reported")
    void quietForCurrentDrivers() {
       List<String> warnings = LibraryPins.checkDrivers(
          new String[]{
             "https://repo1.maven.org/maven2/com/h2database/h2/1.4.200/h2-1.4.200.jar:aa",
             "https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.15/postgresql-42.7.15.jar:bb",
-            "https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/3.5.11/mariadb-java-client-3.5.11.jar:cc",
+            "https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/2.7.12/mariadb-java-client-2.7.12.jar:cc",
+            "https://repo1.maven.org/maven2/org/xerial/sqlite-jdbc/3.46.1.3/sqlite-jdbc-3.46.1.3.jar:ee",
             "https://repo1.maven.org/maven2/mysql/mysql-connector-java/8.0.33/mysql-connector-java-8.0.33.jar:dd"
          }
       );
