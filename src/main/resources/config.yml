@@ -67,15 +67,44 @@ sql:
   # Database engine. Only applies to MySQL & MariaDB.
   engine: InnoDB
 
-  # JDBC connection options. TLS is enabled by default: the connection carries the database
-  # credentials, player IP addresses and the full punishment history, so it should not be sent
-  # in cleartext over an untrusted network.
+  # Transport security for the database connection.
+  # The connection carries the database credentials, player IP addresses and the full punishment
+  # history, so it should not be sent in cleartext over an untrusted network.
   #
-  # If your database server has no TLS support, MySQL/MariaDB will refuse the connection. Only in
-  # that case, set 'useSSL=false' (LiteBans logs a warning when it does). For MySQL 8 with
-  # caching_sha2_password over a plaintext connection you will additionally need
-  # 'allowPublicKeyRetrieval=true'.
-  options: 'useSSL=true&serverTimezone=UTC'
+  #   disabled     No TLS. Only for loopback or otherwise trusted networks.
+  #   preferred    The JDBC driver's own default (MySQL and PostgreSQL ask for TLS when the server
+  #                offers it, MariaDB's driver does not). Use this to keep an existing setup as-is.
+  #   required     Require an encrypted connection; the server certificate is not validated.
+  #   verify_ca    Require encryption and a certificate signed by a trusted CA (host name unchecked).
+  #   verify_full  Require encryption, a CA-signed certificate and a matching host name.
+  #
+  # The plugin translates this into the property your driver actually understands:
+  #   MySQL      sslMode = DISABLED | REQUIRED | VERIFY_CA | VERIFY_IDENTITY
+  #   MariaDB    sslMode = DISABLE  | TRUST    | VERIFY_CA | VERIFY_FULL
+  #   PostgreSQL sslmode = disable  | require  | verify-ca | verify-full
+  # H2 and SQLite are local files and are not affected.
+  #
+  # Certificate validation (verify_ca / verify_full) needs the CA in the JVM trust store, or the
+  # driver's own trust settings: MySQL/MariaDB 'trustCertificateKeyStoreUrl' and
+  # 'trustCertificateKeyStorePassword', PostgreSQL 'sslrootcert'. With MariaDB, note that "trust" is
+  # the first encrypted mode; there is no "use TLS if available, otherwise fall back".
+  #
+  # Upgrading from an older version? sql.tls did not exist before; the plugin then uses 'preferred',
+  # so an existing configuration keeps its current behaviour. Delete any TLS property from
+  # sql.options (such as 'useSSL=false' or 'sslmode=disable') and let sql.tls decide instead.
+  tls: required
+
+  # Extra JDBC connection properties, driver specific, appended to the JDBC URL as '&key=value'.
+  # Leave empty unless your driver or database needs something specific; the plugin already sets
+  # the properties it needs, and sql.tls covers transport security.
+  #   MySQL 8 examples:      'serverTimezone=UTC' or 'allowPublicKeyRetrieval=true'
+  #                          (the latter only for caching_sha2_password over a plaintext connection)
+  #   PostgreSQL examples:   'ApplicationName=litebans' or 'sslrootcert=/path/to/ca.pem'
+  #   H2 examples:           ';MODE=MySQL'  (H2 settings must keep the leading semicolon)
+  # Properties are passed to whichever driver is selected, so do not put MySQL options here when
+  # sql.driver is PostgreSQL (or the other way around). For H2/SQLite, MySQL-style options are
+  # ignored with a warning instead of being appended to the database path.
+  options: ''
 
   table_prefix: 'litebans_'
 

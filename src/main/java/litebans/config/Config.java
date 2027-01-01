@@ -49,6 +49,8 @@ public final class Config {
    private final String string6;
    private final String sqlEngine;
    private final String sqlOptions;
+   /** Transport security requested for the database connection ({@code sql.tls}). */
+   private final String sqlTls;
    private final String[] sqlDrivers;
    private final int sqlPoolMinConnections;
    private final int sqlPoolMaxConnections;
@@ -264,8 +266,12 @@ public final class Config {
       }
 
       this.sqlEngine = var10001;
-      String var72 = this.configFile.getString("sql.options", "useSSL=true&serverTimezone=UTC");
+      String var72 = this.configFile.getString("sql.options", "");
       this.sqlOptions = var72;
+      // Transport security is expressed per driver by the plugin (see SqlConnectionUrl), so the default
+      // options string is driver-neutral. A configuration that predates sql.tls keeps working: the
+      // driver's own default is used, and any TLS property already present in sql.options still wins.
+      this.sqlTls = this.configFile.getString("sql.tls", "preferred");
       var72 = "version:8";
       String[] var82 = new String[]{
          var72,
@@ -843,6 +849,11 @@ public final class Config {
 
    public final String getSqlOptions() {
       return this.sqlOptions;
+   }
+
+   /** The raw value of {@code sql.tls}; parsed by {@code SqlConnectionUrl.TlsMode}. */
+   public final String getSqlTls() {
+      return this.sqlTls;
    }
 
    public final String[] getSqlDrivers() {

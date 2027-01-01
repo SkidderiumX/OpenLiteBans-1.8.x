@@ -11,6 +11,7 @@ import java.io.OutputStream;
 import java.math.BigInteger;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
@@ -23,24 +24,33 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Downloads the runtime libraries and data files that are not bundled in the plugin jar
- * (JDBC drivers, the GeoIP API jars and database, SnakeYAML).
+ * Downloads the runtime libraries and data files that are not bundled in the plugin jar (JDBC
+ * drivers, the GeoIP API jars and database, SnakeYAML).
  *
- * <p>Downloads are restricted to HTTPS, use bounded connect/read timeouts and a hard size limit,
- * and are written to a temporary file before being moved into place so that a failed or
- * interrupted download can never leave a truncated file behind that would later be treated as
- * valid (and, for the checksummed call sites, rejected on every subsequent start).
+ * <p>Guarantees, in the order they matter for a plugin that loads what it downloads as code:
  *
- * <p>Callers are responsible for verifying the SHA-256 checksum of the resulting file; see
- * {@link #getString(byte[])} and {@code DatabaseManager#loadDriverJar}.
+ * <ul>
+ *   <li>only {@code https} URLs are accepted, and the connection uses the JVM's default TLS
+ *       verification - there is no way to disable host name or certificate checking;
+ *   <li>bounded connect/read timeouts and a hard size limit, so a slow or hostile endpoint cannot
+ *       hang startup or exhaust memory;
+ *   <li>everything is written to a unique temporary file that is deleted on success and on failure;
+ *   <li>the SHA-256 checksum (when configured) is verified <em>before</em> the file is moved into
+ *       place, so a corrupted or tampered download never becomes the file the plugin loads;
+ *   <li>an existing destination file is never touched. Callers treat "file exists" as "already
+ *       downloaded", and replacing it could destroy a working library during a failed upgrade;
+ *   <li>{@code .tar.gz} downloads (the GeoLite2 database) have the single named entry extracted
+ *       into the destination; the archive itself is never written there, and entry names are never
+ *       used as paths, so an archive cannot write outside the destination.
+ * </ul>
  */
 public final class Updater {
    /** Connect timeout for library downloads. Startup is blocked on this, so keep it short. */
-   private static final int CONNECT_TIMEOUT_MILLIS = 15000;
+   static final int CONNECT_TIMEOUT_MILLIS = 15000;
    /** Read timeout for library downloads. */
-   private static final int READ_TIMEOUT_MILLIS = 30000;
+   static final int READ_TIMEOUT_MILLIS = 30000;
    /** Hard cap on a single downloaded file. The largest real target is the GeoIP country DB (~10 MB). */
-   private static final long MAX_DOWNLOAD_BYTES = 64L * 1024L * 1024L;
+   static final long MAX_DOWNLOAD_BYTES = 64L * 1024L * 1024L;
 
    private Updater() {
    }
@@ -49,54 +59,69 @@ public final class Updater {
       this();
    }
 
-   public final void handleString(@NotNull String var1, @NotNull String var2, @NotNull String var3, @NotNull Object[] var4) {
+   /**
+    * Downloads {@code url} to {@code targetPath}.
+    *
+    * @param targetPath the file to create; an existing file is left alone
+    * @param url        an {@code https} URL
+    * @param entryName  for {@code .tar.gz} downloads, the archive entry to extract (basename match)
+    * @param sha256     the expected SHA-256 of the transfer, or {@code null} to skip verification
+    * @throws RuntimeException wrapping an {@link IOException} when the download fails or the
+    *                          checksum does not match
+    */
+   public final void download(@NotNull String targetPath, @NotNull String url, @Nullable String entryName, @Nullable String sha256) {
       try {
-         File target = new File(var1);
+         File target = new File(targetPath);
          if (target.exists()) {
             return;
          }
 
-         File directory = target.getParentFile();
+         URL source = new URL(url);
+         if (!isHttpsUrl(source)) {
+            throw new IOException("Refusing to download " + url + " over " + source.getProtocol() + "; only https downloads are permitted.");
+         }
+
+         File directory = target.getAbsoluteFile().getParentFile();
          if (directory != null && !directory.exists() && !directory.mkdirs() && !directory.exists()) {
             throw new IOException("Could not create directory " + directory.getAbsolutePath());
          }
 
-         URL source = new URL(var2);
-         if (!"https".equalsIgnoreCase(source.getProtocol())) {
-            throw new IOException(
-               "Refusing to download " + var2 + " over " + source.getProtocol() + "; only https downloads are permitted."
-            );
-         }
-
          URLConnection connection = source.openConnection();
-         connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
-         connection.setReadTimeout(READ_TIMEOUT_MILLIS);
-         connection.setRequestProperty("User-Agent", "LiteBans/" + BuildInfo.getString2());
+         configure(connection);
 
-         File temporary = new File(directory, target.getName() + ".download");
-         boolean complete = false;
+         File downloaded = createTempFile(directory, target.getName());
+         File extracted = isTarGz(url) ? createTempFile(directory, target.getName()) : downloaded;
+
          try {
-            copyWithLimit(connection.getInputStream(), temporary);
-
-            if (isTarGz(var2)) {
-               extractTarEntry(temporary, var3, target);
-            } else {
-               moveIntoPlace(temporary, target);
+            transfer(connection, downloaded, MAX_DOWNLOAD_BYTES);
+            if (sha256 != null) {
+               verifyChecksum(downloaded, sha256);
             }
 
-            complete = true;
-         } finally {
-            delete(temporary);
+            if (isTarGz(url)) {
+               extractTarEntry(downloaded, entryName == null ? target.getName() : entryName, extracted);
+            }
 
-            // Never leave a truncated or partially extracted file behind: callers treat the
-            // presence of the file as "already downloaded" and would fail the checksum forever.
-            if (!complete) {
-               delete(target);
+            publish(extracted, target);
+         } finally {
+            // Both temporaries are always removed: after success they have been moved (or copied) into
+            // place, after failure they must not be mistaken for a completed download.
+            delete(downloaded);
+            if (extracted != downloaded) {
+               delete(extracted);
             }
          }
-      } catch (IOException var5) {
-         throw new RuntimeException(var5);
+      } catch (IOException var6) {
+         throw new RuntimeException(var6);
       }
+   }
+
+   /**
+    * Legacy entry point without a checksum, kept for the call sites that pass the checksum to the
+    * loader instead. New code should use {@link #download}.
+    */
+   public final void handleString(@NotNull String var1, @NotNull String var2, @NotNull String var3, @NotNull Object[] var4) {
+      this.download(var1, var2, var3, null);
    }
 
    public static void handleStringDefault(Updater var0, String var1, String var2, String var3, Object[] var4, int var5, Object var6) {
@@ -104,11 +129,7 @@ public final class Updater {
          var3 = var1;
       }
 
-      if ((var5 & 8) != 0) {
-         var4 = new Object[0];
-      }
-
-      var0.handleString(var1, var2, var3, var4);
+      var0.download(var1, var2, var3, null);
    }
 
    /** SHA-256 of a byte array, as a lower-case hex string. */
@@ -135,111 +156,173 @@ public final class Updater {
       return var3.toString();
    }
 
-   private static boolean isTarGz(@NotNull String var0) {
-      return var0.toLowerCase(Locale.ENGLISH).contains("tar.gz");
+   /** @return true when {@code url} uses the https scheme. */
+   static boolean isHttpsUrl(@NotNull URL url) {
+      return "https".equalsIgnoreCase(url.getProtocol());
    }
 
-   /** Copies the stream to a file, aborting if the response exceeds {@link #MAX_DOWNLOAD_BYTES}. */
-   private static void copyWithLimit(@NotNull InputStream var0, @NotNull File var1) throws IOException {
-      InputStream input = var0 instanceof BufferedInputStream ? var0 : new BufferedInputStream(var0, 8192);
-      OutputStream output;
+   static boolean isTarGz(@NotNull String url) {
+      return url.toLowerCase(Locale.ENGLISH).contains("tar.gz");
+   }
+
+   /** Applies the download policy to the connection. Package visible so that tests can assert it. */
+   static void configure(@NotNull URLConnection connection) {
+      connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
+      connection.setReadTimeout(READ_TIMEOUT_MILLIS);
+      connection.setRequestProperty("User-Agent", "LiteBans/" + BuildInfo.getString2());
+      connection.setUseCaches(false);
+   }
+
+   /** Streams the response body to {@code destination}, aborting past {@code maxBytes}. */
+   static void transfer(@NotNull URLConnection connection, @NotNull File destination, long maxBytes) throws IOException {
+      InputStream input = connection.getInputStream();
+      OutputStream output = null;
 
       try {
-         output = new BufferedOutputStream(new FileOutputStream(var1), 8192);
-      } catch (IOException var8) {
-         input.close();
-         throw var8;
+         output = new BufferedOutputStream(new FileOutputStream(destination), 8192);
+         copyWithLimit(input, output, maxBytes);
+      } finally {
+         closeQuietly(output);
+         closeQuietly(input);
       }
+   }
+
+   /** Copies {@code input} to {@code output}, aborting when more than {@code maxBytes} arrive. */
+   static void copyWithLimit(@NotNull InputStream input, @NotNull OutputStream output, long maxBytes) throws IOException {
+      byte[] buffer = new byte[8192];
+      long total = 0L;
+      int read;
+
+      while ((read = input.read(buffer)) != -1) {
+         total += (long)read;
+         if (total > maxBytes) {
+            throw new IOException("Download aborted: response exceeded the " + maxBytes + " byte limit.");
+         }
+
+         output.write(buffer, 0, read);
+      }
+   }
+
+   /** Verifies {@code file} against a lower-case hex SHA-256, throwing when it does not match. */
+   static void verifyChecksum(@NotNull File file, @NotNull String expected) throws IOException {
+      String actual = sha256Of(file);
+      if (!actual.equalsIgnoreCase(expected.trim())) {
+         throw new ChecksumMismatchException(file, expected.trim(), actual);
+      }
+   }
+
+   @NotNull
+   static String sha256Of(@NotNull File file) throws IOException {
+      MessageDigest digest;
+      try {
+         digest = MessageDigest.getInstance("SHA-256");
+      } catch (Exception var10) {
+         throw new IOException("SHA-256 is not available", var10);
+      }
+
+      InputStream input = new BufferedInputStream(new FileInputStream(file), 8192);
 
       try {
          byte[] buffer = new byte[8192];
-         long total = 0L;
          int read;
-
          while ((read = input.read(buffer)) != -1) {
-            total += (long)read;
-            if (total > MAX_DOWNLOAD_BYTES) {
-               throw new IOException(
-                  "Download aborted: response exceeded the " + MAX_DOWNLOAD_BYTES + " byte limit."
-               );
-            }
-
-            output.write(buffer, 0, read);
+            digest.update(buffer, 0, read);
          }
       } finally {
-         try {
-            output.close();
-         } finally {
-            input.close();
-         }
+         closeQuietly(input);
       }
+
+      byte[] hash = digest.digest();
+      StringBuilder builder = new StringBuilder(64);
+      for (byte value : hash) {
+         builder.append(Character.forDigit(value >> 4 & 15, 16));
+         builder.append(Character.forDigit(value & 15, 16));
+      }
+
+      return builder.toString();
    }
 
    /**
-    * Extracts a single, named entry from a gzipped tar archive into {@code var2}.
+    * Extracts a single named entry from a gzipped tar archive.
     *
-    * <p>Previously this only *validated* that the entry existed and then wrote the raw archive
-    * bytes to the destination, which produced an unusable GeoLite2 database file.
+    * <p>Only the entry's <em>content</em> is used: the name is compared as a basename and the data is
+    * always written to {@code destination}, so an archive containing {@code ../} entries cannot write
+    * anywhere but the destination file.
     */
-   private static void extractTarEntry(@NotNull File var0, @NotNull String var1, @NotNull File var2) throws IOException {
+   static void extractTarEntry(@NotNull File archiveFile, @NotNull String entryName, @NotNull File destination) throws IOException {
       TarArchiveInputStream archive = new TarArchiveInputStream(
-         new GZIPInputStream(new BufferedInputStream(new FileInputStream(var0), 8192)), "UTF-8"
+         new GZIPInputStream(new BufferedInputStream(new FileInputStream(archiveFile), 8192)), "UTF-8"
       );
 
       try {
          ArchiveEntry entry;
-
          while ((entry = archive.getArchiveEntry()) != null) {
             if (entry.isDirectory()) {
                continue;
             }
 
             String name = entry.getName();
-            if (name == null || !(name.equals(var1) || name.endsWith('/' + var1))) {
+            if (name == null || !(name.equals(entryName) || name.endsWith('/' + entryName))) {
                continue;
             }
 
-            OutputStream output = new BufferedOutputStream(new FileOutputStream(var2), 8192);
+            OutputStream output = new BufferedOutputStream(new FileOutputStream(destination), 8192);
 
             try {
-               byte[] buffer = new byte[8192];
-               long total = 0L;
-               int read;
-
-               while ((read = archive.read(buffer, 0, buffer.length)) != -1) {
-                  total += (long)read;
-                  if (total > MAX_DOWNLOAD_BYTES) {
-                     throw new IOException(
-                        "Extraction aborted: entry \"" + var1 + "\" exceeded the " + MAX_DOWNLOAD_BYTES + " byte limit."
-                     );
-                  }
-
-                  output.write(buffer, 0, read);
-               }
+               copyWithLimit(archive, output, MAX_DOWNLOAD_BYTES);
             } finally {
-               output.close();
+               closeQuietly(output);
             }
 
             return;
          }
 
-         throw new IOException("Could not find \"" + var1 + "\" in archive " + var0.getAbsolutePath());
+         throw new IOException("Could not find \"" + entryName + "\" in archive " + archiveFile.getAbsolutePath());
       } finally {
-         archive.close();
+         closeQuietly(archive);
       }
    }
 
-   private static void moveIntoPlace(@NotNull File var0, @NotNull File var1) throws IOException {
+   /** Moves a completed temporary file into place. The destination is only ever created here. */
+   static void publish(@NotNull File source, @NotNull File target) throws IOException {
+      if (target.exists()) {
+         throw new IOException("Refusing to overwrite the existing file " + target.getAbsolutePath());
+      }
+
       try {
-         Files.move(var0.toPath(), var1.toPath(), StandardCopyOption.REPLACE_EXISTING);
-      } catch (IOException var4) {
-         throw new IOException("Could not move " + var0.getAbsolutePath() + " to " + var1.getAbsolutePath(), var4);
+         Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE);
+      } catch (AtomicMoveNotSupportedException var4) {
+         try {
+            Files.move(source.toPath(), target.toPath());
+         } catch (IOException var5) {
+            throw new IOException("Could not move " + source.getAbsolutePath() + " to " + target.getAbsolutePath(), var5);
+         }
+      } catch (IOException var6) {
+         throw new IOException("Could not move " + source.getAbsolutePath() + " to " + target.getAbsolutePath(), var6);
       }
    }
 
-   private static void delete(@NotNull File var0) {
-      if (var0.exists() && !var0.delete()) {
-         var0.deleteOnExit();
+   private static File createTempFile(@Nullable File directory, @NotNull String name) throws IOException {
+      try {
+         return File.createTempFile(name + '.', ".part", directory);
+      } catch (IOException var3) {
+         throw new IOException("Could not create a temporary file next to " + name + " in " + directory, var3);
+      }
+   }
+
+   private static void delete(@NotNull File file) {
+      if (file.exists() && !file.delete()) {
+         file.deleteOnExit();
+      }
+   }
+
+   static void closeQuietly(@Nullable java.io.Closeable closeable) {
+      if (closeable != null) {
+         try {
+            closeable.close();
+         } catch (IOException var2) {
+            // ignored
+         }
       }
    }
 }

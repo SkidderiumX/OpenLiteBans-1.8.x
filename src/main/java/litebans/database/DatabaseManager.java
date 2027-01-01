@@ -92,6 +92,7 @@ import litebans.sync.AsyncQueue;
 import litebans.sync.SyncManager;
 import litebans.update.BuildInfo;
 import litebans.update.ChecksumMismatchException;
+import litebans.update.LibraryPins;
 import litebans.update.Updater;
 import litebans.util.DecimalFormats;
 import litebans.util.FileUtils;
@@ -718,13 +719,57 @@ public final class DatabaseManager extends PluginModule {
    }
 
    private final void warnIfSslDisabled() {
-      if (StringsKt.checkCharSequence3(this.getCore().getConfig().getSqlOptions(), "useSSL=false", false, 2, null)) {
+      Config var3 = this.getCore().getConfig();
+      String var4 = var3.getSqlOptions() == null ? "" : var3.getSqlOptions().toLowerCase(Locale.ROOT);
+      if (var4.contains("usessl=false") || var4.contains("sslmode=disabled") || var4.contains("sslmode=disable")
+         || var4.contains("requiressl=false") || var4.contains("ssl=false")) {
          PluginModule var1 = this;
-         String var2 = "Database SSL connection support is disabled. Enabling SSL should fix this error.";
+         String var2 = "Database TLS is disabled by sql.options, which is why the driver refused the connection.";
          var1.platform.getLogger().severe(var2);
          var1 = this;
-         var2 = "Change \"useSSL=false\" to \"useSSL=true\" in config.yml, and then run \"litebans reload\".";
+         var2 = "Remove the TLS property from sql.options (for example \"useSSL=false\" or \"sslmode=disable\") and set "
+            + "\"sql.tls: required\" instead, so the plugin can use the property your driver actually understands. Then run "
+            + "\"litebans reload\".";
          var1.platform.getLogger().severe(var2);
+      }
+   }
+
+   /** Explains how to fix a connection that failed because transport security could not be established. */
+   private final void warnIfTlsFailed(@NotNull Throwable var1) {
+      String var2 = var1.getMessage() == null ? "" : var1.getMessage().toLowerCase(Locale.ROOT);
+      Throwable var3 = var1.getCause();
+      if (var3 != null && var3.getMessage() != null) {
+         var2 = var2 + ' ' + var3.getMessage().toLowerCase(Locale.ROOT);
+      }
+
+      if (!var2.contains("ssl")
+         && !var2.contains("tls")
+         && !var2.contains("certificate")
+         && !var2.contains("handshake")) {
+         return;
+      }
+
+      Config var4 = this.getCore().getConfig();
+      SqlConnectionUrl.TlsMode var5 = SqlConnectionUrl.TlsMode.fromString(var4.getSqlTls(), SqlConnectionUrl.TlsMode.PREFERRED);
+      PluginModule var6 = this;
+      var6.platform
+         .getLogger()
+         .severe(
+            "[!] The database connection failed during the TLS handshake (sql.tls: "
+               + var5.configName()
+               + "). Either the database server does not accept TLS, or its certificate is not trusted."
+         );
+      var6 = this;
+      if (var5 == SqlConnectionUrl.TlsMode.REQUIRED
+         || var5 == SqlConnectionUrl.TlsMode.VERIFY_CA
+         || var5 == SqlConnectionUrl.TlsMode.VERIFY_FULL) {
+         var6.platform
+            .getLogger()
+            .severe(
+               "[!] Verify that TLS is enabled on the database server. If it cannot be enabled, set \"sql.tls: preferred\" "
+                  + "(or \"disabled\" on a trusted network) and restart the server. For certificate validation, import the "
+                  + "database CA into the JVM trust store (MySQL: trustCertificateKeyStoreUrl; PostgreSQL: sslrootcert)."
+            );
       }
    }
 
@@ -894,7 +939,9 @@ public final class DatabaseManager extends PluginModule {
                }
 
                try {
-                  Updater.handleStringDefault(LiteBansCore.updater, var21.toString(), var23, null, null, 12, null);
+                  // The checksum is verified by the updater before the jar is moved into place, so a
+                  // corrupted or tampered download never becomes a file that gets loaded.
+                  LiteBansCore.updater.download(var21.getAbsolutePath(), var23, var21.getName(), var1.getString5());
                } catch (Exception var16) {
                   PluginModule var35 = this;
                   String var41 = "Failed to download " + var5 + '.';
@@ -1604,6 +1651,10 @@ public final class DatabaseManager extends PluginModule {
       Config var4 = var1.getConfig();
       String var5 = var4.getSqlDriver();
       List var6 = this.getDriverLibraries(var1);
+      for (String pinWarning : LibraryPins.checkDrivers(var4.getSqlDrivers())) {
+         this.platform.getLogger().warning(pinWarning);
+      }
+
       DriverLibrary var7 = this.findDriverLibrary(var1, var5);
       if (var7 == null) {
          PluginModule var45 = this;
@@ -1656,29 +1707,37 @@ public final class DatabaseManager extends PluginModule {
             }
 
             var9 = this.statementExecutor.getString(var9);
-            String var50 = "jdbc:" + var5 + "://" + var9;
-            if (!var10) {
-               var50 = var50 + '/' + var4.getString5();
+            // The JDBC URL is built per driver. MySQL/PostgreSQL connection properties must never reach the H2
+            // or SQLite URLs, and each server driver expresses transport security with its own property.
+            String rawTls = var4.getSqlTls();
+            SqlConnectionUrl.TlsMode tlsMode = SqlConnectionUrl.TlsMode.fromString(rawTls, SqlConnectionUrl.TlsMode.PREFERRED);
+            if (rawTls != null && !rawTls.trim().isEmpty() && SqlConnectionUrl.TlsMode.parse(rawTls) == null) {
+               this.platform
+                  .getLogger()
+                  .warning(
+                     "Unknown sql.tls value '"
+                        + rawTls
+                        + "'. Using 'preferred'. Valid values: disabled, preferred, required, verify_ca, verify_full."
+                  );
             }
 
-            String var12 = var4.getSqlOptions();
-            if (var12.length() > 0) {
-               if (!var10 && !StringsKt.checkCharSequence(var12, '?', false, 2, null)) {
-                  var12 = '?' + var12;
-               }
-
-               if ((
-                     !Intrinsics.checkObject(var5, "h2")
-                        || !Intrinsics.checkObject(var12, "useSSL=false") && !Intrinsics.checkObject(var12, "useSSL=false&serverTimezone=UTC")
-                  )
-                  && !Intrinsics.checkObject(var5, "sqlite")) {
-                  var50 = var50 + var12;
-               }
+            SqlConnectionUrl.Built builtUrl;
+            try {
+               builtUrl = SqlConnectionUrl.build(var5, var9, var4.getString5(), var4.getSqlOptions(), tlsMode);
+            } catch (IllegalArgumentException var58invalid) {
+               this.platform.getLogger().severe("[!] Invalid database configuration: " + var58invalid.getMessage());
+               return;
             }
 
-            String var54 = StringsKt.getString(var50, "?useSSL=", ";useSSL=", false, 4, null);
-            if (Intrinsics.checkObject(var5, "h2")) {
-               var50 = var50 + ";TRACE_LEVEL_FILE=0;TRACE_LEVEL_SYSTEM_OUT=0";
+            String var50 = builtUrl.getUrl();
+            String var54 = var50;
+            for (String builtWarning : builtUrl.getWarnings()) {
+               this.platform.getLogger().warning(builtWarning);
+            }
+
+            String unencryptedWarning = SqlConnectionUrl.unencryptedWarning(var5, var50, tlsMode);
+            if (unencryptedWarning != null) {
+               this.platform.getLogger().warning(unencryptedWarning);
             }
 
             long var15 = Math.max(2000L, var4.getSqlPoolTimeout());
@@ -1713,58 +1772,65 @@ public final class DatabaseManager extends PluginModule {
                var66 = "password";
                var82 = var4.getString4();
                var20.handleString(var66, var82);
-               var66 = "connectTimeout";
-               Number var84 = var15;
-               String var97 = var84.toString();
-               var20.handleString(var66, var97);
-               var66 = "socketTimeout";
-               Number var85 = var18;
-               var97 = var85.toString();
-               var20.handleString(var66, var97);
-               var66 = "timezone";
-               var82 = "UTC";
-               var20.handleString(var66, var82);
-               var66 = "utf-8";
-               var82 = "utf8mb4_unicode_ci";
-               String var99 = "useUnicode";
-               String var105 = "true";
-               var20.handleString(var99, var105);
-               var99 = "characterEncoding";
-               var20.handleString(var99, var66);
-               var99 = "characterSetResults";
-               var20.handleString(var99, var66);
-               var99 = "connectionCollation";
-               var20.handleString(var99, var82);
-               var66 = "cachePrepStmts";
-               String var94 = "true";
-               var20.handleString(var66, var94);
-               HikariConfig var61 = var20;
-               String[] var73 = new String[]{
-                  "useServerPrepStmts",
-                  "cacheResultSetMetadata",
-                  "cacheServerConfiguration",
-                  "elideSetAutoCommits",
-                  "useLocalSessionState",
-                  "useLocalTransactionState"
-               };
-               String[] var103 = var73;
-               int var29 = 0;
-
-               for (int var30 = var73.length; var29 < var30; var29++) {
-                  String var31 = var103[var29];
-                  String var35 = "true";
-                  var61.handleString(var31, var35);
+               // Connection timeouts are expressed in milliseconds by the MySQL family and in seconds by
+               // pgjdbc; H2 and SQLite take no such property (Hikari's own connectionTimeout covers them).
+               String normalizedDriver = SqlConnectionUrl.normalizeDriver(var5);
+               if (normalizedDriver.equals(SqlConnectionUrl.POSTGRESQL)) {
+                  var20.handleString("connectTimeout", Long.toString(Math.max(1L, var15 / 1000L)));
+                  var20.handleString("socketTimeout", Long.toString(Math.max(1L, Math.min(2147483647L, var18 / 1000L))));
+               } else if (SqlConnectionUrl.isMySqlFamily(normalizedDriver)) {
+                  var20.handleString("connectTimeout", Long.toString(var15));
+                  var20.handleString("socketTimeout", Long.toString(var18));
                }
 
-               HikariConfig var62 = var20;
-               String[] var74 = new String[]{"maintainTimeStats", "alwaysSendSetIsolation"};
-               String[] var104 = var74;
-               var29 = 0;
+               if (SqlConnectionUrl.isMySqlFamily(normalizedDriver)) {
+                  // MySQL Connector/J tuning: these properties do not exist for any other driver, and passing
+                  // them to H2, SQLite or PostgreSQL either fails the connection or is silently ignored.
+                  var66 = "timezone";
+                  var82 = "UTC";
+                  var20.handleString(var66, var82);
+                  var66 = "utf-8";
+                  var82 = "utf8mb4_unicode_ci";
+                  String var99 = "useUnicode";
+                  String var105 = "true";
+                  var20.handleString(var99, var105);
+                  var99 = "characterEncoding";
+                  var20.handleString(var99, var66);
+                  var99 = "characterSetResults";
+                  var20.handleString(var99, var66);
+                  var99 = "connectionCollation";
+                  var20.handleString(var99, var82);
+                  var66 = "cachePrepStmts";
+                  String var94 = "true";
+                  var20.handleString(var66, var94);
+                  HikariConfig var61 = var20;
+                  String[] var73 = new String[]{
+                     "useServerPrepStmts",
+                     "cacheResultSetMetadata",
+                     "cacheServerConfiguration",
+                     "elideSetAutoCommits",
+                     "useLocalSessionState",
+                     "useLocalTransactionState"
+                  };
+                  String[] var103 = var73;
+                  int var29 = 0;
 
-               for (int var107 = var74.length; var29 < var107; var29++) {
-                  String var108 = var104[var29];
-                  String var109 = "false";
-                  var62.handleString(var108, var109);
+                  for (int var30 = var73.length; var29 < var30; var29++) {
+                     String var31 = var103[var29];
+                     String var35 = "true";
+                     var61.handleString(var31, var35);
+                  }
+
+                  HikariConfig var62 = var20;
+                  String[] var74 = new String[]{"maintainTimeStats", "alwaysSendSetIsolation"};
+                  String[] var104 = var74;
+                  var29 = 0;
+
+                  for (int var107 = var74.length; var29 < var107; var29++) {
+                     String var108 = var104[var29];
+                     String var109 = "false";
+                     var62.handleString(var108, var109);
+                  }
                }
 
                var20.handleLong(var15);
@@ -1872,6 +1938,7 @@ public final class DatabaseManager extends PluginModule {
                   }
                }
 
+               this.warnIfTlsFailed(var44);
                if (var1.isDebugLevel(1)) {
                   var44.printStackTrace();
                }
@@ -1991,7 +2058,14 @@ public final class DatabaseManager extends PluginModule {
       } else {
          String var4 = LiteBansCore.updater.getString(FilesKt.getByteArray(var2));
          if (var1.getString5() != null && !Intrinsics.checkObject(var1.getString5(), var4)) {
-            var2.delete();
+            // The file does not match the configured checksum. Move it aside instead of deleting it (it
+            // may be the only copy of a working library if the checksum in config.yml is the outdated
+            // part), and let the caller download a verified copy.
+            File var20invalid = new File(var2.getAbsolutePath() + ".mismatch");
+            if (var2.renameTo(var20invalid)) {
+               this.platform.getLogger().warning("Moved " + var2.getName() + " to " + var20invalid.getName() + ": its SHA-256 does not match config.yml.");
+            }
+
             throw new ChecksumMismatchException(var2, var1.getString5(), var4);
          } else {
             try {
