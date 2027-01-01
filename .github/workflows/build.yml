@@ -140,7 +140,9 @@ jobs:
           fi
 
           sleep 2
-          ./gradlew build --no-daemon --console=plain --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-rebuild.log"
+          # Same task graph as the first build ("clean build"), so Gradle is expected to reuse the
+          # configuration cache entry instead of reconfiguring the project.
+          ./gradlew clean build --no-daemon --console=plain --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-rebuild.log"
           second=$(unzip -p "$jar" litebans-build.properties | sed -n 's/^buildTime=//p')
           echo "second build: $second"
 
@@ -150,8 +152,11 @@ jobs:
           if [[ "$second" < "$first" ]]; then
             echo "::error title=Build timestamp::the second timestamp ($second) is older than the first ($first)"; exit 1
           fi
-          if ! grep -q 'Configuration cache entry reused' "$RUNNER_TEMP/gradle-rebuild.log"; then
-            echo "::warning title=Configuration cache::the second build did not reuse the configuration cache"
+          if grep -q 'Configuration cache entry reused' "$RUNNER_TEMP/gradle-rebuild.log"; then
+            echo "Configuration cache was reused by the second build."
+          else
+            reason=$(grep -i 'configuration cache' "$RUNNER_TEMP/gradle-rebuild.log" | head -6 | tr '\n' '|' | tr '%' '#')
+            echo "::warning title=Configuration cache::the second build did not reuse the configuration cache: $reason"
           fi
 
       # Generated sources live in build/ and must stay there: a generated file that shows up in the
