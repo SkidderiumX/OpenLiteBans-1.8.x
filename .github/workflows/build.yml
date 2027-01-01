@@ -30,7 +30,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build and run tests
-        run: ./gradlew build --no-daemon --console=plain --stacktrace 2>&1 | tee gradle-build.log
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --console=plain --stacktrace 2>&1 | tee gradle-build.log
 
       # Surfaces compiler/test failures as check annotations, which is the only part of the log that
       # some CI viewers and the GitHub API expose reliably.
@@ -46,9 +48,10 @@ jobs:
         if: always()
         run: |
           if [ -f gradle-build.log ]; then
-            echo "::notice title=Gradle tail::$(tail -30 gradle-build.log | tr '\n' '|' | tr '%' '#')"
+            echo "::notice title=Gradle log head::$(head -45 gradle-build.log | tr '\n' '|' | tr '%' '#')"
+            echo "::notice title=Gradle log tail::$(tail -12 gradle-build.log | tr '\n' '|' | tr '%' '#')"
           else
-            echo "::warning title=Gradle tail::no gradle-build.log was produced"
+            echo "::warning title=Gradle log::no gradle-build.log was produced"
           fi
 
       - name: Check for decompiler artifacts
