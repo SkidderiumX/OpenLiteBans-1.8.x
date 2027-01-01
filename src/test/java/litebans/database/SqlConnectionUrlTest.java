@@ -138,7 +138,8 @@ class SqlConnectionUrlTest {
          SqlConnectionUrl.build("postgresql", "db.example.net:5432", "litebans", "", TlsMode.VERIFY_CA).getUrl()
       );
       assertEquals(
-         "jdbc:postgresql://db.example.net:5432/litebans?sslmode=verify-full&ApplicationName=litebans",
+         // sql.options keeps its own order and comes first; sslmode is appended after it.
+         "jdbc:postgresql://db.example.net:5432/litebans?ApplicationName=litebans&sslmode=verify-full",
          SqlConnectionUrl.build("postgres", "db.example.net:5432", "litebans", "ApplicationName=litebans", TlsMode.VERIFY_FULL).getUrl()
       );
       assertEquals(
