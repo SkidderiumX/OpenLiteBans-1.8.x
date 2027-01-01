@@ -1,0 +1,68 @@
+# Contributing
+
+## Before you start
+
+Read `README.md` (what is built and what is not) and `SECURITY.md` (the download/integrity model).
+The source is deobfuscated bytecode: expect `varN` locals, overloads with numeric suffixes and
+decompiler markers. That is the state of the tree, not a style you should copy.
+
+## Build and test
+
+```bash
+./gradlew build      # compiles, runs tests, produces build/libs/litebans-<version>.jar
+./gradlew test       # tests only
+./gradlew clean      # remove build/
+```
+
+Requirements: JDK 17 (the build emits Java 8 bytecode). `gradle.properties` holds `version` and
+`databaseBuild`; `plugin.yml` and the generated `BuildConstants` take their version from there, so
+**do not hard-code the version anywhere**.
+
+`BuildConstants` is generated into `build/generated/sources/buildConstants` by the
+`generateBuildConstants` task and is intentionally not committed. IDEs must run the Gradle build (or
+that task) before they will resolve `litebans.update.BuildConstants`.
+
+## Tests
+
+Yes, please. The pure logic is where a silent regression bans the wrong player, and it is cheap to
+test because it has no Bukkit dependencies:
+
+* `litebans.punishment.WildcardPattern` — SQL LIKE semantics for wildcard IP bans
+* `litebans.punishment.DurationParser` / `DurationUnit` — `/ban 7d`, `1.5h`, `permanent`
+* `litebans.update.VersionParser` / `Version` — server version gating
+* `litebans.punishment.ServerScopeParser` — server scopes (`global`, `local`, `server:<name>`)
+* `litebans.database.SqlString` / `SqlWhereBuilder` — SQL building and parameter binding
+* `litebans.database.migration.*` — schema migrations (needs an H2 fixture)
+
+Tests live in `src/test/java` and run on the JUnit 5 platform. If a change touches persistence, add
+an integration test against H2 rather than relying on a manual run against a production database.
+
+## Conventions
+
+* Target **Java 8** language level (`options.release = 8`). No `var`, records, `List.of`, text blocks
+  or Java 9+ APIs in `src/main/java`.
+* Keep the public API (`litebans.api.*`) source- and behaviour-compatible: other plugins compile
+  against it.
+* **Do not add decompiler artifacts.** CI counts `$VF` and `cast-fix` markers and fails if either
+  number grows (`.github/decompiler-baseline.txt`). When you clean some up, lower the baseline in the
+  same commit.
+* Prefer fixing the pattern over copying it: new code should use plain `try/finally`, typed casts and
+  real exceptions rather than `Unreachable.rethrow(...)` wrappers.
+* Never touch the database from the server thread; use `platform.runAsync`/`Queue` and hand results
+  back with `platform.runSync`.
+* Anything that runs a command, sends a message or kicks a player must be on the primary thread
+  (`BukkitSender` shows the pattern).
+
+## Commit messages
+
+Explain *why*, not just what. If a change is behaviour-visible (a default, a permission node, a
+message), say so and mention the migration for existing installations. Keep unrelated refactors out of
+functional fixes so that a reviewer can see the behaviour change.
+
+## Do not
+
+* Do not add `TrustAllHostnameVerifier`-style TLS bypasses, or download anything over plain HTTP.
+* Do not add runtime downloads without a pinned SHA-256 checksum.
+* Do not commit new binaries (jars, images) unless there is no alternative; if there is, document the
+  provenance in `THIRD-PARTY.md`.
+* Do not commit a `config.yml`/`messages.yml` that has been generated from a production server.

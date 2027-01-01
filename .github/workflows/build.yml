@@ -39,8 +39,8 @@ jobs:
           # allowed to go down but never up. When you remove some of them, lower the baseline.
           baseline_vf=$(sed -n 's/^vf=//p' .github/decompiler-baseline.txt)
           baseline_cast=$(sed -n 's/^cast_fix=//p' .github/decompiler-baseline.txt)
-          current_vf=$(grep -rc '\$VF' --include=*.java src/main/java | awk -F: '{s+=$2} END {print s+0}')
-          current_cast=$(grep -rc 'cast-fix' --include=*.java src/main/java | awk -F: '{s+=$2} END {print s+0}')
+          current_vf=$(grep -rc '\$VF' --include=*.java src/main/java | awk -F: '{s+=$2} END {print s+0}' || true)
+          current_cast=$(grep -rc 'cast-fix' --include=*.java src/main/java | awk -F: '{s+=$2} END {print s+0}' || true)
 
           echo "VF markers: $current_vf (baseline $baseline_vf)"
           echo "cast-fix markers: $current_cast (baseline $baseline_cast)"
