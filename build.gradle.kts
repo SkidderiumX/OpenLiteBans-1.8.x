@@ -135,6 +135,18 @@ sourceSets.main {
 }
 
 tasks {
+    // The AGPL requires that anyone who receives a binary also receives the license, and the jar is
+    // what people actually download, so LICENSE and NOTICE travel inside it (META-INF is the
+    // conventional place and Bukkit ignores it).
+    jar {
+        from("LICENSE") {
+            into("META-INF")
+        }
+        from("NOTICE") {
+            into("META-INF")
+        }
+    }
+
     compileJava {
         dependsOn(generateBuildConstants)
     }

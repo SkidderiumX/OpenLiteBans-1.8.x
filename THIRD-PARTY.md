@@ -14,8 +14,16 @@ currently missing from the tree.
 | `src/main/java/litebans/lib/kotlin/**` | Kotlin standard library subset | Apache-2.0 |
 
 **Action required:** restore the per-file headers (or ship the upstream `LICENSE`/`NOTICE` texts)
-with the upstream copyright lines, and add a `LICENSE` for this project itself. Apache-2.0 in
-particular requires that recipients are given a copy of the license and that notices are preserved.
+with the upstream copyright lines. Apache-2.0 in particular requires that recipients are given a copy
+of the license and that notices are preserved.
+
+The project itself is now licensed under the **GNU Affero General Public License v3.0** (`LICENSE`).
+That does not solve the attribution gap above, and it raises one specific problem: the json.org
+implementation in `litebans/lib/json/**` carries the extra clause "The Software shall be used for
+Good, not Evil", which the FSF considers non-free and which is therefore **not AGPL-compatible**.
+Replacing it with a permissively licensed JSON parser (or obtaining the author's clarification) is a
+prerequisite for distributing this project under the AGPL. The Apache-2.0 components are compatible
+with GPLv3-family licenses.
 
 `NOTICE` in the repository root is the working checklist: it lists every component, its upstream URL
 and license, and marks each copyright line as "to be restored from upstream". The lines were **not**

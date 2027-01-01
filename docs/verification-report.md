@@ -98,14 +98,32 @@ time so a reused configuration cache cannot replay a stale value, and nothing ge
    the pre-login path. The main-thread fixes in this branch were reasoned from the code and are not
    covered by an integration test.
 
-## E. Blocker for the maintainer
+## E. Licensing
 
-`LICENSE` does not exist and was **not** invented. This tree is deobfuscated commercial bytecode with
-vendored Apache-2.0/MIT code whose headers were stripped; whether (and under what terms) it may be
-redistributed is not a decision a report can make. `NOTICE` is committed as a working attribution
-checklist — every component, upstream URL and license is named, and every copyright line is marked
-"to be restored from upstream" rather than guessed. Restoring those headers and choosing a license
-for this port are prerequisites for publishing builds.
+The maintainer selected the **GNU Affero General Public License v3.0**; `LICENSE` contains the verbatim
+FSF text (34,020 bytes, SHA-256 `d8a6cc31abc16b6748c7a21f21611f5a1ec33f67d22ca23d7da1c19b95496bee`),
+and the "how to apply" notice is in `README.md` ("Provenance and licensing"). This decision was made by
+the maintainer, not inferred here — the earlier revision of this report recorded that no license existed
+because none can be established from the sources alone.
+
+Adding a license file settles what this project *claims*; three things it cannot settle, all of which
+still need a human decision:
+
+1. **Upstream rights.** Most of this tree is derived from the commercial LiteBans 2.19.0. The AGPL grants
+   only the rights the licensor holds, so publishing builds under it assumes the maintainer is entitled
+   to license this adaptation. That is a legal question, not a code question.
+2. **The json.org clause.** `src/main/java/litebans/lib/json/**` is licensed MIT-style *plus* "The
+   Software shall be used for Good, not Evil". The FSF treats that as a non-free use restriction, which
+   makes it incompatible with the AGPL; the vendored parser has to be replaced (or the clause clarified
+   by its author) before AGPL-licensed distribution is clean.
+3. **Attribution.** `NOTICE` remains the working checklist: every vendored component with its upstream
+   URL and license, and every copyright line marked "to be restored from upstream" rather than guessed.
+   Apache-2.0's notice requirement is met by shipping those notices, not by the license change.
+
+The Apache-2.0 components (HikariCP, Commons Compress, Kotlin runtime) combine with the AGPL without
+difficulty. The runtime-downloaded dependencies (MySQL connector GPL-2.0-with-FOSS-exception, MariaDB
+LGPL-2.1, H2 MPL/EPL, PostgreSQL BSD, SQLite/Jackson/MaxMind Apache-2.0, SnakeYAML Apache-2.0) are not
+distributed with this repository, so they do not constrain its license.
 
 Secondary blockers/decisions:
 

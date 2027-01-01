@@ -45,6 +45,14 @@ test because it has no Bukkit dependencies:
 Tests live in `src/test/java` and run on the JUnit 5 platform. If a change touches persistence, add
 an integration test against H2 rather than relying on a manual run against a production database.
 
+## License of contributions
+
+This project is licensed under the GNU Affero General Public License v3.0 (`LICENSE`). By opening a
+pull request you agree that your contribution is licensed under the same terms (inbound = outbound);
+there is no separate CLA. Do not paste code from a project whose license you cannot comply with — in
+particular, nothing that is GPL-incompatible (see the note about `litebans/lib/json` in
+`THIRD-PARTY.md`).
+
 ## Conventions
 
 * Target **Java 8** language level (`options.release = 8`). No `var`, records, `List.of`, text blocks

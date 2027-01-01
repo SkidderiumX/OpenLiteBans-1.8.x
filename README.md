@@ -177,10 +177,50 @@ This repository contains deobfuscated bytecode of LiteBans 2.19.0 (a commercial 
 Spigot 1.8.9. Artifacts of that origin are visible throughout: decompiler markers (`$VF`, `cast-fix`),
 numeric method suffixes (`getString2`, `handleString3`) and `varN` identifiers.
 
-**There is no LICENSE file in this repository yet.** Before redistributing or accepting outside
-contributions, the maintainer needs to state the terms under which this code may be used, and how it
-relates to upstream LiteBans. `THIRD-PARTY.md` lists the Apache-2.0 components that are vendored with
-their file headers stripped, and `NOTICE` is the per-component attribution checklist: it names each
-upstream project and license and marks every copyright line that still has to be copied from the
-upstream release. Nothing in this tree asserts a license it cannot support, and builds should not be
-treated as redistributable until that decision is made.
+**This project is licensed under the GNU Affero General Public License, version 3.0.** The full text is
+in [`LICENSE`](LICENSE) (verbatim copy of the version published by the Free Software Foundation,
+19 November 2007). The notice to carry on copies and modified versions is:
+
+```
+OpenLiteBans - LiteBans 2.19.0 port for Spigot 1.8.x
+Copyright (C) 2027 SkidderiumX and the OpenLiteBans contributors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, version 3.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License along with this program.
+If not, see <https://www.gnu.org/licenses/>.
+```
+
+This is version 3.0 **only**, not "or any later version". If the maintainer wants the "or later"
+form, it is a one-line change to the notice above and to the statement in this section; the license
+text itself does not change.
+
+The built jar carries the license with it: `LICENSE` and `NOTICE` are packaged as `META-INF/LICENSE`
+and `META-INF/NOTICE`, and CI fails if they are missing, so anyone who receives the plugin receives
+the terms.
+
+Two things the license choice does **not** fix by itself:
+
+* **Upstream rights.** The AGPL can only grant rights in code the licensor is entitled to license. The
+  bulk of this tree is derived from a commercial product, and the vendored libraries still have their
+  copyright headers stripped (`THIRD-PARTY.md`, `NOTICE`). Whoever publishes builds has to be satisfied
+  that they may license this work this way; a `LICENSE` file does not settle that question.
+* **The JSON library.** `src/main/java/litebans/lib/json/**` is the json.org implementation, whose
+  MIT-style license adds "The Software shall be used for Good, not Evil". That use restriction is not
+  GPL-compatible (the FSF treats it as non-free), so it conflicts with shipping this project under the
+  AGPL until it is replaced with a permissively licensed JSON implementation or clarified by the
+  original author. The Apache-2.0 components (HikariCP, Commons Compress, Kotlin runtime) are fine:
+  Apache-2.0 is compatible with the AGPL.
+
+### What the AGPL means for a Minecraft server
+
+Running an unmodified build on your server is normal use and requires nothing from you. Section 13
+(the "network" clause) matters when you **modify** the plugin and let players interact with the
+modified version over the network: at that point you must offer those users the corresponding source.
+The plugin is not a web application, so the practical form is publishing your fork (or offering the
+sources on request) alongside your server.
